@@ -20,7 +20,8 @@ import java.util.*;
 public class AdminConsoleService {
     private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard");
     private static final Set<String> ABAS = Set.of("resumo", "vendas", "producao", "estoque", "financeiro");
-    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "ranking-destaque", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia");
+    private static final Set<String> WIDGETS_COM_PALETA_FILAMENTO = Set.of("estoque-filamentos", "filamentos-minimo", "previsao-estoque", "consumo-filamento");
+    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "ranking-destaque", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia", "anel", "lista", "barras-saldo");
     /**
      * Cada bloco declara o TIPO do seu dado e os formatos vêm do tipo (espelha widgetCatalog no app).
      * Assim, qualquer formato oferecido para um tipo funciona para todos os blocos desse tipo.
@@ -30,6 +31,7 @@ public class AdminConsoleService {
             "ranking", List.of("ranking", "ranking-destaque", "barra-horizontal", "barra-vertical"),
             "serie", List.of("barra-vertical", "linha"),
             "etapas", List.of("funil", "barra-horizontal", "barra-vertical"),
+            "estoque", List.of("anel", "lista", "barras-saldo"),
             "indicador", List.of("padrao", "destaque", "faixa", "tendencia", "compacto"));
     private static final Map<String, String> TIPO_DE_DADO_DO_BLOCO = Map.ofEntries(
             Map.entry("plataformas", "partes"), Map.entry("categorias", "partes"), Map.entry("taxas-plataforma", "partes"),
@@ -37,6 +39,7 @@ public class AdminConsoleService {
             Map.entry("top-pecas-vendidas", "ranking"), Map.entry("top-pecas-lucrativas", "ranking"), Map.entry("top-clientes", "ranking"),
             Map.entry("clientes-inativos", "ranking"), Map.entry("utilizacao-impressoras", "ranking"), Map.entry("pecas-paradas", "ranking"),
             Map.entry("fila-producao", "ranking"), Map.entry("previsao-estoque", "ranking"), Map.entry("filamentos-minimo", "ranking"),
+            Map.entry("estoque-filamentos", "estoque"),
             Map.entry("embalagens-acabando", "ranking"), Map.entry("itens-repor", "ranking"),
             Map.entry("lucro-diario", "serie"), Map.entry("vendas-mensais", "serie"),
             Map.entry("producao-fluxo", "etapas"), Map.entry("funil-orcamentos", "etapas"),
@@ -129,6 +132,10 @@ public class AdminConsoleService {
                 : entrada.dashboard().widgets().stream().filter(Objects::nonNull).limit(30).map(w -> {
                     if (w.aba() == null || !ABAS.contains(w.aba()) || w.tipo() == null || !TIPOS_WIDGET.contains(w.tipo()))
                         throw new IllegalArgumentException("Confira a aba e o bloco da dashboard.");
+                    String paletaFilamento = w.paletaFilamento();
+                    if (paletaFilamento != null && (!Set.of("aplicativo", "filamento").contains(paletaFilamento)
+                            || !WIDGETS_COM_PALETA_FILAMENTO.contains(w.tipo())))
+                        throw new IllegalArgumentException("Escolha uma paleta válida para esse bloco.");
                     String titulo = w.titulo() == null ? "" : w.titulo().trim();
                     if (titulo.length() > 60) throw new IllegalArgumentException("O título do bloco deve ter até 60 caracteres.");
                     String formato = w.formato();
@@ -140,14 +147,14 @@ public class AdminConsoleService {
                     if (formato != null && !formatosDoTipo.contains(formato)) throw new IllegalArgumentException("Esse formato não está disponível para o bloco escolhido.");
                     List<String> metricas = w.metricas() == null ? List.of() : w.metricas().stream().filter(Set.of("receber", "vendas", "impressao", "filamento", "ticket-medio", "margem-media", "lucro-hora", "pedidos-abertos", "pecas-estoque", "custo-energia")::contains).distinct().limit(10).toList();
                     if ("kpis".equals(w.tipo()) && metricas.isEmpty()) metricas = List.of("receber", "vendas", "impressao", "filamento");
-                    return new Widget(w.id() == null || w.id().isBlank() ? UUID.randomUUID().toString() : w.id(), w.aba(), w.tipo(), titulo.isBlank() ? null : titulo, formato, metricas, Boolean.TRUE.equals(w.oculto()));
+                    return new Widget(w.id() == null || w.id().isBlank() ? UUID.randomUUID().toString() : w.id(), w.aba(), w.tipo(), titulo.isBlank() ? null : titulo, formato, metricas, Boolean.TRUE.equals(w.oculto()), paletaFilamento);
                 }).toList();
         if (widgets != null) {
             Set<String> identificadores = new java.util.HashSet<>();
             Set<String> combinacoes = new java.util.HashSet<>();
             for (Widget widget : widgets) {
                 if (!identificadores.add(widget.id())) throw new IllegalArgumentException("Há blocos repetidos na dashboard.");
-                String combinacao = widget.aba() + "|" + widget.tipo() + "|" + Objects.toString(widget.formato(), "") + "|" + String.join(",", widget.metricas().stream().sorted().toList());
+                String combinacao = widget.aba() + "|" + widget.tipo() + "|" + Objects.toString(widget.formato(), "") + "|" + Objects.toString(widget.paletaFilamento(), "") + "|" + String.join(",", widget.metricas().stream().sorted().toList());
                 if (!combinacoes.add(combinacao)) throw new IllegalArgumentException("Essa mesma visualização já está na aba.");
             }
         }
@@ -254,7 +261,7 @@ public class AdminConsoleService {
     private <T> T valorOu(T value, T fallback) { return value == null ? fallback : value; }
 
     public record Personalizacao(String id, String aba, String titulo, String dados, String formato) {}
-    public record Widget(String id, String aba, String tipo, String titulo, String formato, List<String> metricas, Boolean oculto) {}
+    public record Widget(String id, String aba, String tipo, String titulo, String formato, List<String> metricas, Boolean oculto, String paletaFilamento) {}
     public record Dashboard(List<String> abas, Map<String, String> formatos, List<Personalizacao> personalizacoes, List<Widget> widgets) {}
     public record ConfiguracaoEmpresa(String notas, List<String> etiquetas, Map<String, Boolean> recursos, Dashboard dashboard) {
         static ConfiguracaoEmpresa padrao() {
