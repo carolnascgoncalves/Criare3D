@@ -20,7 +20,7 @@ import java.util.*;
 public class AdminConsoleService {
     private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard");
     private static final Set<String> ABAS = Set.of("resumo", "vendas", "producao", "estoque", "financeiro");
-    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "blocos", "linha", "padrao", "destaque", "compacto");
+    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia");
     /**
      * Cada bloco declara o TIPO do seu dado e os formatos vêm do tipo (espelha widgetCatalog no app).
      * Assim, qualquer formato oferecido para um tipo funciona para todos os blocos desse tipo.
@@ -30,7 +30,7 @@ public class AdminConsoleService {
             "ranking", List.of("ranking", "barra-horizontal", "barra-vertical"),
             "serie", List.of("barra-vertical", "linha"),
             "etapas", List.of("funil", "barra-horizontal", "barra-vertical"),
-            "indicador", List.of("padrao", "destaque", "compacto"));
+            "indicador", List.of("padrao", "destaque", "faixa", "tendencia", "compacto"));
     private static final Map<String, String> TIPO_DE_DADO_DO_BLOCO = Map.ofEntries(
             Map.entry("plataformas", "partes"), Map.entry("categorias", "partes"), Map.entry("taxas-plataforma", "partes"),
             Map.entry("consumo-filamento", "partes"), Map.entry("receber-vencimento", "partes"), Map.entry("composicao-custos", "partes"),
@@ -132,7 +132,10 @@ public class AdminConsoleService {
                     if (titulo.length() > 60) throw new IllegalArgumentException("O título do bloco deve ter até 60 caracteres.");
                     String formato = w.formato();
                     if (formato != null && !FORMATOS.contains(formato)) throw new IllegalArgumentException("Formato de visualização inválido.");
-                    List<String> formatosDoTipo = FORMATOS_POR_TIPO_DE_DADO.getOrDefault(TIPO_DE_DADO_DO_BLOCO.get(w.tipo()), List.of());
+                    String tipoDeDado = TIPO_DE_DADO_DO_BLOCO.get(w.tipo());
+                    List<String> formatosDoTipo = tipoDeDado == null
+                            ? List.of()
+                            : FORMATOS_POR_TIPO_DE_DADO.getOrDefault(tipoDeDado, List.of());
                     if (formato != null && !formatosDoTipo.contains(formato)) throw new IllegalArgumentException("Esse formato não está disponível para o bloco escolhido.");
                     List<String> metricas = w.metricas() == null ? List.of() : w.metricas().stream().filter(Set.of("receber", "vendas", "impressao", "filamento", "ticket-medio", "margem-media", "lucro-hora", "pedidos-abertos", "pecas-estoque", "custo-energia")::contains).distinct().limit(10).toList();
                     if ("kpis".equals(w.tipo()) && metricas.isEmpty()) metricas = List.of("receber", "vendas", "impressao", "filamento");
