@@ -41,6 +41,14 @@ public class Embalagem {
     private @Getter
     @Setter BigDecimal custoUnitario;
 
+    @Column(name = "estoque_unidades")
+    private @Getter
+    @Setter Integer estoqueUnidades;
+
+    @Column(name = "estoque_minimo_unidades")
+    private @Getter
+    @Setter Integer estoqueMinimoUnidades;
+
 
     @OneToMany(mappedBy = "embalagem")
     private Set<CalculoHistorico> historicos;

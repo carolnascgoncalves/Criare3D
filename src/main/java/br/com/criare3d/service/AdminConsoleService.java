@@ -20,14 +20,14 @@ import java.util.*;
 public class AdminConsoleService {
     private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard");
     private static final Set<String> ABAS = Set.of("resumo", "vendas", "producao", "estoque", "financeiro");
-    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia");
+    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "ranking-destaque", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia");
     /**
      * Cada bloco declara o TIPO do seu dado e os formatos vêm do tipo (espelha widgetCatalog no app).
      * Assim, qualquer formato oferecido para um tipo funciona para todos os blocos desse tipo.
      */
     private static final Map<String, List<String>> FORMATOS_POR_TIPO_DE_DADO = Map.of(
-            "partes", List.of("pizza", "barra-horizontal", "barra-vertical", "ranking", "blocos"),
-            "ranking", List.of("ranking", "barra-horizontal", "barra-vertical"),
+            "partes", List.of("pizza", "barra-horizontal", "barra-vertical", "ranking", "ranking-destaque", "blocos"),
+            "ranking", List.of("ranking", "ranking-destaque", "barra-horizontal", "barra-vertical"),
             "serie", List.of("barra-vertical", "linha"),
             "etapas", List.of("funil", "barra-horizontal", "barra-vertical"),
             "indicador", List.of("padrao", "destaque", "faixa", "tendencia", "compacto"));
@@ -37,6 +37,7 @@ public class AdminConsoleService {
             Map.entry("top-pecas-vendidas", "ranking"), Map.entry("top-pecas-lucrativas", "ranking"), Map.entry("top-clientes", "ranking"),
             Map.entry("clientes-inativos", "ranking"), Map.entry("utilizacao-impressoras", "ranking"), Map.entry("pecas-paradas", "ranking"),
             Map.entry("fila-producao", "ranking"), Map.entry("previsao-estoque", "ranking"), Map.entry("filamentos-minimo", "ranking"),
+            Map.entry("embalagens-acabando", "ranking"), Map.entry("itens-repor", "ranking"),
             Map.entry("lucro-diario", "serie"), Map.entry("vendas-mensais", "serie"),
             Map.entry("producao-fluxo", "etapas"), Map.entry("funil-orcamentos", "etapas"),
             Map.entry("ticket-medio", "indicador"), Map.entry("margem-media", "indicador"), Map.entry("lucro-hora", "indicador"),

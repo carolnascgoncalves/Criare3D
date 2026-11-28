@@ -310,9 +310,10 @@ public interface CalculoHistoricoRepository extends JpaRepository<CalculoHistori
                COALESCE(SUM(h.custoDepreciacao * h.unidades), 0), COALESCE(SUM(h.custoManutencao * h.unidades), 0),
                COALESCE(SUM(h.custoFalha * h.unidades), 0)
         FROM CalculoHistorico h
-        WHERE h.produzido = true AND h.dataProducao >= :inicio
+        WHERE h.produzido = true AND h.dataProducao >= :inicio AND h.dataProducao < :fim
         """)
-    List<Object[]> somarComposicaoCustosProduzidosDesde(@Param("inicio") LocalDateTime inicio);
+    List<Object[]> somarComposicaoCustosProduzidosEntre(@Param("inicio") LocalDateTime inicio,
+                                                        @Param("fim") LocalDateTime fim);
 
     @Query("""
         SELECT h.nomeImpressora, COALESCE(SUM(CASE WHEN h.minutosMaquinaLote > 0 THEN h.minutosMaquinaLote

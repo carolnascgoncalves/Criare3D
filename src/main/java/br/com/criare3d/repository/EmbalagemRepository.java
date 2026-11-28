@@ -11,11 +11,17 @@ import java.util.UUID;
 
 public interface EmbalagemRepository extends JpaRepository<Embalagem, UUID> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT e FROM Embalagem e WHERE e.id = :id")
+    java.util.Optional<Embalagem> bloquearPorId(@org.springframework.data.repository.query.Param("id") UUID id);
+
     List<Embalagem> findAllByIdIn(Collection<UUID> ids);
 
     Page<Embalagem> findByNomeContainingIgnoreCase(String nome, Pageable pageable);
 
     Page<Embalagem> findByArquivadoFalse(Pageable pageable);
+
+    List<Embalagem> findAllByArquivadoFalseOrderByNomeAsc(Pageable pageable);
 
     Page<Embalagem> findByArquivadoTrue(Pageable pageable);
 

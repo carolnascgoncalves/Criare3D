@@ -40,6 +40,8 @@ public class OutrasVendasService {
     @Autowired
     private DashboardDadosService dashboard;
     @Autowired
+    private EmbalagemEstoqueService embalagemEstoque;
+    @Autowired
     private UsuarioLogadoService usuario;
 
     private void valor(BigDecimal valor, boolean obrigatorio) {
@@ -118,6 +120,8 @@ public class OutrasVendasService {
                 v.setCustoEmbalagem(valorEmbalagem);
             }
         }
+        if (tipoEmbalagem == VendaProdutoLoja.TipoEmbalagem.CADASTRADA)
+            embalagemEstoque.consumir(embalagemId, quantidadeEmbalagens, "VENDA_EMBALAGEM");
         v.setDataVenda(data.atTime(LocalTime.now(clock)));
         vendas.save(v);
         if (movimentos != null)
@@ -132,6 +136,14 @@ public class OutrasVendasService {
             throw new IllegalArgumentException("Informe uma quantidade entre 1 e as unidades ativas da venda.");
         if (movimentos != null)
             movimentos.registrar("CANCELAR_VENDA_PRODUTO", v.getNomeProduto(), BigDecimal.valueOf(quantidade), "un.", "produto", id);
+        if (v.getTipoEmbalagem() == VendaProdutoLoja.TipoEmbalagem.CADASTRADA && v.getEmbalagemId() != null) {
+            int totalEmbalagens = v.getEmbalagensUsadas();
+            int antesCanceladas = v.getCanceladas();
+            int depoisCanceladas = antesCanceladas + quantidade;
+            int usadasAntes = totalEmbalagens - Math.round((float) totalEmbalagens * antesCanceladas / v.getQuantidade());
+            int usadasDepois = totalEmbalagens - Math.round((float) totalEmbalagens * depoisCanceladas / v.getQuantidade());
+            embalagemEstoque.devolver(v.getEmbalagemId(), usadasAntes - usadasDepois, "ESTORNO_EMBALAGEM");
+        }
         v.setCanceladas(v.getCanceladas() + quantidade);
         v.setDataCancelamento(LocalDateTime.now(clock));
         atualizarDashboard();

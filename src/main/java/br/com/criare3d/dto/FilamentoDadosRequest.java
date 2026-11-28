@@ -45,6 +45,11 @@ public class FilamentoDadosRequest {
     private @Getter
     @Setter BigDecimal estoqueGramas;
 
+    @DecimalMin(value = "0.00", message = "O mínimo não pode ser negativo.")
+    @Column(name = "estoque_minimo_gramas", precision = 12, scale = 6)
+    private @Getter
+    @Setter BigDecimal estoqueMinimoGramas;
+
     @NotNull(message = "O preco do filamento do filamento é obrigatorio")
     @Column(name = "precoRolo_fil", precision = 10, scale = 2)
     @DecimalMin(value = "0.01", message = "O preço deve ser maior que zero.")
@@ -59,6 +64,7 @@ public class FilamentoDadosRequest {
             .marca(filamento.getMarca())
             .pesoRoloGramas(filamento.getPesoRoloGramas())
             .estoqueGramas(filamento.getEstoqueGramas())
+            .estoqueMinimoGramas(filamento.getEstoqueMinimoGramas())
             .precoRolo(filamento.getPrecoRolo())
             .build();
     }
@@ -71,6 +77,7 @@ public class FilamentoDadosRequest {
             .marca((dto.getMarca()))
             .pesoRoloGramas(dto.getPesoRoloGramas())
             .estoqueGramas(dto.getEstoqueGramas())
+            .estoqueMinimoGramas(dto.getEstoqueMinimoGramas())
             .precoRolo(dto.getPrecoRolo())
             .build();
     }

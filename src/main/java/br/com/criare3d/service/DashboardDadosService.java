@@ -81,6 +81,8 @@ public class DashboardDadosService {
     private final FilamentoService filamentoService;
     private final ImpressoraService impressoraService;
     private final EmbalagemService embalagemService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DashboardSnapshotService snapshots;
 
     public DashboardDadosService(
         CalculoHistoricoRepository historicoRepository,
@@ -210,7 +212,7 @@ public class DashboardDadosService {
         model.addAttribute("vendasCategoriaLucros", vendasCategorias.stream().map(item -> item.get("lucro")).toList());
         adicionarSerieLucro(pagos,model, periodo, hoje, inicio, fim, lucroVendido);
         List<Map<String, Object>> composicao = montarComposicao(
-            historicoRepository.somarComposicaoCustosProduzidosDesde(inicio));
+            historicoRepository.somarComposicaoCustosProduzidosEntre(inicio, fim));
         model.addAttribute("composicaoCustos", composicao);
         model.addAttribute("totalCustos", composicao.stream()
             .map(item -> (BigDecimal) item.get("valor"))
@@ -218,7 +220,7 @@ public class DashboardDadosService {
         List<Object[]> totaisPorImpressora = historicoRepository.somarHorasPorImpressoraDesde(inicio);
         model.addAttribute("horasPorImpressora", montarImpressoras(totaisPorImpressora));
 
-        List<Map<String, Object>> estoque = montarEstoque();
+        List<Map<String, Object>> estoque = montarEstoque(6);
         model.addAttribute("estoqueFilamentos", estoque);
         model.addAttribute("totalPecas", pecaService.contar());
         model.addAttribute("totalFilamentos", filamentoService.contar());
@@ -239,10 +241,8 @@ public class DashboardDadosService {
             List<Map<String, Object>> custos, List<Object[]> horasImpressoras,
             List<Map<String, Object>> estoque, List<Map<String, Object>> ritmo) {
         Map<String, Object> widgets = new LinkedHashMap<>();
-        Object[] vendas = historicoRepository.resumoVendasParaWidgets(tenant, inicio, fim);
-        if (vendas == null) vendas = new Object[]{0L, ZERO, ZERO, ZERO};
-        Object[] pedidosPagos = pedidos.resumoPedidosPagos(tenant, inicio, fim);
-        if (pedidosPagos == null) pedidosPagos = new Object[]{0L, ZERO, ZERO};
+        Object[] vendas = preencherColunas(historicoRepository.resumoVendasParaWidgets(tenant, inicio, fim), 0L, ZERO, ZERO, ZERO);
+        Object[] pedidosPagos = preencherColunas(pedidos.resumoPedidosPagos(tenant, inicio, fim), 0L, ZERO, ZERO);
         var outrosVendas = outrasVendas == null ? null : outrasVendas.resumir(inicio, fim);
         long qtdVendas = numero(vendas[0]) + numero(pedidosPagos[0])
             + (outrasVendas == null ? 0 : outrasVendas.contarVendasNoPeriodo(inicio, fim));
@@ -255,14 +255,16 @@ public class DashboardDadosService {
         BigDecimal ticketAnterior = null;
         BigDecimal margemAnterior = null;
         BigDecimal lucroHoraAnterior = null;
+        BigDecimal energiaAnterior = null;
+        BigDecimal prazoAnterior = null;
+        BigDecimal falhaAnterior = null;
+        List<PedidoOrcamento> entregasAtuais = pedidos.entreguesNoPeriodo(inicio, fim);
         if (!periodo.equals("tudo")) {
             long diasPeriodo = Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(inicio.toLocalDate(), fim.toLocalDate()));
             LocalDateTime inicioAnterior = inicio.minusDays(diasPeriodo);
             LocalDateTime fimAnterior = inicio;
-            Object[] vendasAnteriores = historicoRepository.resumoVendasParaWidgets(tenant, inicioAnterior, fimAnterior);
-            if (vendasAnteriores == null) vendasAnteriores = new Object[]{0L, ZERO, ZERO, ZERO};
-            Object[] pedidosAnteriores = pedidos.resumoPedidosPagos(tenant, inicioAnterior, fimAnterior);
-            if (pedidosAnteriores == null) pedidosAnteriores = new Object[]{0L, ZERO, ZERO};
+            Object[] vendasAnteriores = preencherColunas(historicoRepository.resumoVendasParaWidgets(tenant, inicioAnterior, fimAnterior), 0L, ZERO, ZERO, ZERO);
+            Object[] pedidosAnteriores = preencherColunas(pedidos.resumoPedidosPagos(tenant, inicioAnterior, fimAnterior), 0L, ZERO, ZERO);
             var outrasAnteriores = outrasVendas == null ? null : outrasVendas.resumir(inicioAnterior, fimAnterior);
             long quantidadeAnterior = numero(vendasAnteriores[0]) + numero(pedidosAnteriores[0])
                 + (outrasVendas == null ? 0 : outrasVendas.contarVendasNoPeriodo(inicioAnterior, fimAnterior));
@@ -272,19 +274,37 @@ public class DashboardDadosService {
                 .add(outrasAnteriores == null ? ZERO : valor(outrasAnteriores.getLucro()));
             if (quantidadeAnterior > 0) ticketAnterior = receitaAnterior.divide(BigDecimal.valueOf(quantidadeAnterior), 2, RoundingMode.HALF_UP);
             if (receitaAnterior.signum() != 0) margemAnterior = lucroAnterior.multiply(BigDecimal.valueOf(100)).divide(receitaAnterior, 1, RoundingMode.HALF_UP);
-            long minutosAnteriores = dashboardService.resumir(tenant, inicioAnterior, fimAnterior).minutosVendidos();
+            var resumoAnterior = dashboardService.resumir(tenant, inicioAnterior, fimAnterior);
+            long minutosAnteriores = resumoAnterior.minutosVendidos();
             if (minutosAnteriores > 0) lucroHoraAnterior = lucroEntre(pagos, inicioAnterior, fimAnterior).multiply(BigDecimal.valueOf(60)).divide(BigDecimal.valueOf(minutosAnteriores), 2, RoundingMode.HALF_UP);
+            var custosAnteriores = montarComposicao(historicoRepository.somarComposicaoCustosProduzidosEntre(inicioAnterior, fimAnterior));
+            energiaAnterior = custosAnteriores.stream().filter(c -> "Energia".equals(c.get("nome")))
+                .findFirst().map(c -> valor(c.get("valor"))).orElse(ZERO);
+            var entregasAnteriores = pedidos.entreguesNoPeriodo(inicioAnterior, fimAnterior);
+            if (!entregasAtuais.isEmpty() && !entregasAnteriores.isEmpty()) prazoAnterior = deliveryAverageDays(entregasAnteriores);
+            Object[] falhaPeriodoAnterior = preencherColunas(falhas.resumirPeriodo(inicioAnterior, fimAnterior), 0L, ZERO, ZERO);
+            long produzidosAnterior = resumoAnterior.produzidas();
+            if (produzidosAnterior > 0) {
+                falhaAnterior = BigDecimal.valueOf(numero(falhaPeriodoAnterior[0]) * 100.0 / produzidosAnterior)
+                    .setScale(1, RoundingMode.HALF_UP);
+            }
         }
         widgets.put("ticket-medio", metric(ticket, "por venda", "R$", ticketAnterior));
         widgets.put("margem-media", metric(margem, "margem no período", "%", margemAnterior));
         BigDecimal lucroHora = minutosVendidos == 0 ? ZERO : lucro.multiply(BigDecimal.valueOf(60)).divide(BigDecimal.valueOf(minutosVendidos), 2, RoundingMode.HALF_UP);
         widgets.put("lucro-hora", metric(lucroHora, "por hora de impressão", "R$", lucroHoraAnterior));
-        widgets.put("pedidos-abertos", metric(BigDecimal.valueOf(pedidos.countByArquivadoFalseAndStatusIn(List.of(
+        BigDecimal pedidosAbertos = BigDecimal.valueOf(pedidos.countByArquivadoFalseAndStatusIn(List.of(
             br.com.criare3d.models.enums.StatusPedido.ENVIADO, br.com.criare3d.models.enums.StatusPedido.APROVADO,
-            br.com.criare3d.models.enums.StatusPedido.PRONTO))), "orçamentos enviados e pedidos em andamento", "n"));
-        widgets.put("pecas-estoque", metric(BigDecimal.valueOf(historicoRepository.contarUnidadesEmEstoque()), "peças prontas", "n"));
+            br.com.criare3d.models.enums.StatusPedido.PRONTO)));
+        BigDecimal pecasEstoque = BigDecimal.valueOf(historicoRepository.contarUnidadesEmEstoque());
+        DashboardSnapshotService.Snapshot snapshotAnterior = snapshots == null || periodo.equals("tudo") ? null
+            : snapshots.anterior(tenant, hoje.minusDays(days(periodo))).orElse(null);
+        widgets.put("pedidos-abertos", metric(pedidosAbertos, "orçamentos enviados e pedidos em andamento", "n",
+            snapshotAnterior == null ? null : BigDecimal.valueOf(snapshotAnterior.pedidosAbertos())));
+        widgets.put("pecas-estoque", metric(pecasEstoque, "peças prontas", "n",
+            snapshotAnterior == null ? null : BigDecimal.valueOf(snapshotAnterior.pecasEstoque())));
         var energia = custos.stream().filter(c -> "Energia".equals(c.get("nome"))).findFirst();
-        widgets.put("custo-energia", metric(energia.map(c -> valor(c.get("valor"))).orElse(ZERO), "custo de energia produzido", "R$"));
+        widgets.put("custo-energia", metric(energia.map(c -> valor(c.get("valor"))).orElse(ZERO), "custo de energia produzido", "R$", energiaAnterior));
 
         widgets.put("top-pecas-vendidas", rows(historicoRepository.topPecasVendidas(inicio, fim, org.springframework.data.domain.PageRequest.of(0, 5)), 1, 1, "unidades"));
         widgets.put("top-pecas-lucrativas", rows(historicoRepository.topPecasLucrativas(inicio, fim, org.springframework.data.domain.PageRequest.of(0, 5)), 2, 2, "R$"));
@@ -293,20 +313,23 @@ public class DashboardDadosService {
         widgets.put("vendas-mensais", monthlyRows(historicoRepository.vendasPorMes(inicio, fim)));
         widgets.put("taxas-plataforma", rows(historicoRepository.taxasPorPlataforma(inicio, fim), 1, 1, "R$"));
         widgets.put("funil-orcamentos", orderStatusRows(pedidos.contagemPorStatus(inicio, fim)));
-        widgets.put("prazo-entrega", deliveryMetric(pedidos.entreguesNoPeriodo(inicio, fim)));
+        widgets.put("prazo-entrega", deliveryMetric(entregasAtuais, prazoAnterior));
 
         widgets.put("utilizacao-impressoras", printerRows(horasImpressoras, periodo.equals("tudo") ? 365 : days(periodo)));
-        Object[] falha = falhas.resumirPeriodo(inicio, fim);
-        long unidadesFalha = numero(falha == null ? null : falha[0]);
-        BigDecimal gramasFalha = valor(falha == null ? null : falha[1]);
-        BigDecimal custoFalha = valor(falha == null ? null : falha[2]);
-        widgets.put("falhas-desperdicio", failureMetric(unidadesFalha, produzidos, gramasFalha, custoFalha));
+        Object[] falha = preencherColunas(falhas.resumirPeriodo(inicio, fim), 0L, ZERO, ZERO);
+        long unidadesFalha = numero(falha[0]);
+        BigDecimal gramasFalha = valor(falha[1]);
+        BigDecimal custoFalha = valor(falha[2]);
+        widgets.put("falhas-desperdicio", failureMetric(unidadesFalha, produzidos, gramasFalha, custoFalha, falhaAnterior));
         widgets.put("pecas-paradas", stalledRows(historicoRepository.pecasParadas(org.springframework.data.domain.PageRequest.of(0, 5)), hoje));
         widgets.put("fila-producao", queueRows(pedidos.filaProducao(org.springframework.data.domain.PageRequest.of(0, 6))));
         List<Object[]> consumo = historicoRepository.consumoFilamentoPorCor(inicio, fim);
         widgets.put("consumo-filamento", rows(consumo, 1, 1, "g"));
-        widgets.put("previsao-estoque", forecastRows(estoque, consumo, periodo.equals("tudo") ? 365 : days(periodo)));
-        widgets.put("filamentos-minimo", lowStockRows(estoque));
+        widgets.put("previsao-estoque", forecastRows(montarEstoque(1000), consumo, periodo.equals("tudo") ? 365 : days(periodo)));
+        widgets.put("filamentos-minimo", lowStockRows(montarEstoque(1000)));
+        List<br.com.criare3d.models.Embalagem> embalagens = embalagemService.fetchAll(org.springframework.data.domain.PageRequest.of(0, 1000)).getContent();
+        widgets.put("embalagens-acabando", packagingLowRows(embalagens));
+        widgets.put("itens-repor", packagingReplenishmentRows(embalagens));
         widgets.put("composicao-custos", costRows(custos));
         widgets.put("receber-vencimento", receivingRows(pedidos.receberPorVencimento(tenant)));
         return widgets;
@@ -323,12 +346,25 @@ public class DashboardDadosService {
     private static Map<String, Object> metric(BigDecimal value, String detail, String kind) {
         return Map.of("value", value, "detail", detail, "kind", kind);
     }
+    private static Object[] preencherColunas(Object[] row, Object... defaults) {
+        if (row == null) return defaults;
+        if (row.length >= defaults.length) return row;
+        Object[] padded = Arrays.copyOf(row, defaults.length);
+        System.arraycopy(defaults, row.length, padded, row.length, defaults.length - row.length);
+        return padded;
+    }
     private static Map<String, Object> metric(BigDecimal value, String detail, String kind, BigDecimal previous) {
         Map<String, Object> result = new LinkedHashMap<>(metric(value, detail, kind));
         if (previous != null) {
             result.put("previous", previous);
-            if (previous.signum() != 0) result.put("change", value.subtract(previous).multiply(BigDecimal.valueOf(100))
-                .divide(previous.abs(), 0, RoundingMode.HALF_UP).intValue());
+            if (kind.equals("%")) {
+                result.put("change", value.subtract(previous).setScale(1, RoundingMode.HALF_UP).doubleValue());
+            } else if (kind.equals("n")) {
+                result.put("change", value.subtract(previous).setScale(0, RoundingMode.HALF_UP).doubleValue());
+            } else if (previous.signum() != 0) {
+                result.put("change", value.subtract(previous).multiply(BigDecimal.valueOf(100))
+                    .divide(previous.abs(), 0, RoundingMode.HALF_UP).intValue());
+            }
         }
         return result;
     }
@@ -389,17 +425,16 @@ public class DashboardDadosService {
         return Map.of("label", label, "value", String.valueOf(value), "amount", value);
     }
 
-    private static Map<String, Object> deliveryMetric(List<PedidoOrcamento> orders) {
+    private static BigDecimal deliveryAverageDays(List<PedidoOrcamento> orders) {
         double averageDays = orders.stream()
             .filter(order -> order.getAprovadoEm() != null && order.getEntregueEm() != null)
             .mapToLong(order -> java.time.Duration.between(order.getAprovadoEm(), order.getEntregueEm()).toHours())
             .average()
             .orElse(0) / 24.0;
-        return Map.of(
-            "value", BigDecimal.valueOf(averageDays).setScale(1, RoundingMode.HALF_UP),
-            "detail", "dias entre aprovação e entrega",
-            "kind", "dias"
-        );
+        return BigDecimal.valueOf(averageDays).setScale(1, RoundingMode.HALF_UP);
+    }
+    private static Map<String, Object> deliveryMetric(List<PedidoOrcamento> orders, BigDecimal previous) {
+        return metric(deliveryAverageDays(orders), "dias entre aprovação e entrega", "dias", previous);
     }
 
     private static List<Map<String, Object>> printerRows(List<Object[]> source, int periodDays) {
@@ -415,13 +450,9 @@ public class DashboardDadosService {
             );
         }).toList();
     }
-    private static Map<String, Object> failureMetric(long units, long produced, BigDecimal grams, BigDecimal cost) {
+    private static Map<String, Object> failureMetric(long units, long produced, BigDecimal grams, BigDecimal cost, BigDecimal previous) {
         BigDecimal rate = produced == 0 ? ZERO : BigDecimal.valueOf(units * 100.0 / produced).setScale(1, RoundingMode.HALF_UP);
-        return Map.of(
-            "value", rate,
-            "detail", units + " unidades perdidas · " + formatNumber(grams) + " g · R$ " + formatNumber(cost),
-            "kind", "%"
-        );
+        return metric(rate, units + " unidades perdidas · " + formatNumber(grams) + " g · R$ " + formatNumber(cost), "%", previous);
     }
     private static List<Map<String, Object>> stalledRows(List<Object[]> source, LocalDate hoje) {
         return source.stream().map(row -> {
@@ -473,11 +504,13 @@ public class DashboardDadosService {
     }
     private static List<Map<String, Object>> lowStockRows(List<Map<String, Object>> stocks) {
         return stocks.stream()
-            .filter(stock -> numero(stock.get("restante")) <= 40)
+            .filter(stock -> valor(stock.get("minimoGramas")).signum() > 0
+                && valor(stock.get("gramas")).compareTo(valor(stock.get("minimoGramas"))) <= 0)
             .map(stock -> Map.<String, Object>of(
                 "label", Objects.toString(stock.get("nome"), "Filamento"),
                 "value", Objects.toString(stock.get("gramas"), "0") + " g",
-                "amount", numero(stock.get("restante"))
+                "amount", numero(stock.get("restante")),
+                "detail", "mínimo " + formatNumber(valor(stock.get("minimoGramas"))) + " g"
             ))
             .toList();
     }
@@ -669,9 +702,9 @@ public class DashboardDadosService {
         return resultado;
     }
 
-    private List<Map<String, Object>> montarEstoque() {
+    private List<Map<String, Object>> montarEstoque(int limite) {
         List<Map<String, Object>> resultado = new ArrayList<>();
-        for (Filamento filamento : filamentoService.buscarMenoresSaldos(6)) {
+        for (Filamento filamento : filamentoService.buscarMenoresSaldos(limite)) {
             BigDecimal estoque = valor(filamento.getEstoqueGramas());
             BigDecimal pesoRolo = valor(filamento.getPesoRoloGramas());
             int restante = pesoRolo.signum() <= 0 ? 0 : estoque.multiply(BigDecimal.valueOf(100))
@@ -684,9 +717,30 @@ public class DashboardDadosService {
             item.put("anelCor", restante <= 34 ? "var(--dashboard-estoque-baixo)" : (restante <= 64 ? "var(--dashboard-estoque-medio)" : "var(--dashboard-estoque-ok)"));
             item.put("gramas", estoque);
             item.put("restante", Math.max(0, Math.min(100, restante)));
+            BigDecimal minimo = filamento.getEstoqueMinimoGramas();
+            if (minimo == null && pesoRolo.signum() > 0) minimo = pesoRolo.multiply(new BigDecimal("0.40"));
+            item.put("minimoGramas", minimo == null ? ZERO : minimo);
             resultado.add(item);
         }
         return resultado;
+    }
+
+    private static List<Map<String, Object>> packagingLowRows(List<br.com.criare3d.models.Embalagem> packages) {
+        return packages.stream().filter(p -> p.getEstoqueUnidades() != null && p.getEstoqueMinimoUnidades() != null
+                && p.getEstoqueUnidades() <= p.getEstoqueMinimoUnidades())
+            .map(p -> Map.<String, Object>of("label", p.getNome(), "value", p.getEstoqueUnidades() + " un.",
+                "amount", p.getEstoqueUnidades(), "detail", "mínimo " + p.getEstoqueMinimoUnidades() + " un."))
+            .toList();
+    }
+
+    private static List<Map<String, Object>> packagingReplenishmentRows(List<br.com.criare3d.models.Embalagem> packages) {
+        return packages.stream().filter(p -> p.getEstoqueUnidades() != null && p.getEstoqueMinimoUnidades() != null
+                && p.getEstoqueUnidades() < p.getEstoqueMinimoUnidades())
+            .map(p -> {
+                int needed = p.getEstoqueMinimoUnidades() - p.getEstoqueUnidades();
+                return Map.<String, Object>of("label", p.getNome(), "value", needed + " un.", "amount", needed,
+                    "detail", "saldo " + p.getEstoqueUnidades() + " · mínimo " + p.getEstoqueMinimoUnidades());
+            }).toList();
     }
 
 

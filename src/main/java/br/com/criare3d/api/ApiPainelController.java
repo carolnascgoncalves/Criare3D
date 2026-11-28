@@ -43,9 +43,9 @@ public class ApiPainelController {
     public record PecaCatalogo(UUID id, String nome, String categoria, String gramas, Long minutos, String preco,
             Integer placaMiniatura, String modeloImpressora, List<PecaMaterialResumo> materiais) {}
     public record FotoCatalogo(String tipo, String base64) {}
-    public record FilamentoCatalogo(UUID id, String nome, String cor, String estoque, String codigoCor, String pesoRolo, String marca, String precoRolo) {}
+    public record FilamentoCatalogo(UUID id, String nome, String cor, String estoque, String codigoCor, String pesoRolo, String marca, String precoRolo, String estoqueMinimo) {}
     public record ImpressoraCatalogo(UUID id, String nome, String modelo, String watts, Integer aquecimento) {}
-    public record EmbalagemCatalogo(UUID id, String nome, String custo, long usos) {}
+    public record EmbalagemCatalogo(UUID id, String nome, String custo, long usos, Integer estoque, Integer minimo) {}
     public record LoteResumo(UUID id, String nome, Integer unidades, Integer vendidas, Long disponiveis, long reservadas, String plataforma, String preco) {}
     public record Recente(UUID id, String nome, String situacao, String custoUnitario, String precoSugerido, Integer unidades) {}
     public record InicioLoja(List<Recente> recentes, long aguardandoVenda, FilamentoCatalogo estoqueCritico, boolean valorHoraConfigurado) {}
@@ -131,7 +131,7 @@ public class ApiPainelController {
     public PaginaResponse<FilamentoCatalogo> filamentos(@RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "") String busca) {
         return PaginaResponse.de(catalogo.buscarFilamentos(busca.trim(), paginaCatalogo(pagina)).map(f ->
-                new FilamentoCatalogo(f.getId(), f.getNome(), f.getCor(), decimal(f.getEstoqueGramas()), f.getCodigoCor(), decimal(f.getPesoRoloGramas()), f.getMarca(), decimal(f.getPrecoRolo()))));
+                new FilamentoCatalogo(f.getId(), f.getNome(), f.getCor(), decimal(f.getEstoqueGramas()), f.getCodigoCor(), decimal(f.getPesoRoloGramas()), f.getMarca(), decimal(f.getPrecoRolo()), decimal(f.getEstoqueMinimoGramas()))));
     }
 
     @GetMapping("/catalogo/impressoras")
@@ -147,7 +147,7 @@ public class ApiPainelController {
         var embalagens = catalogo.buscarEmbalagens(busca.trim(), paginaCatalogo(pagina));
         var usos = historico.usosEmbalagens(embalagens.getContent().stream().map(Embalagem::getId).toList());
         return PaginaResponse.de(embalagens.map(e ->
-                new EmbalagemCatalogo(e.getId(), e.getNome(), decimal(e.getCustoUnitario()), usos.getOrDefault(e.getId(), 0L))));
+                new EmbalagemCatalogo(e.getId(), e.getNome(), decimal(e.getCustoUnitario()), usos.getOrDefault(e.getId(), 0L), e.getEstoqueUnidades(), e.getEstoqueMinimoUnidades())));
     }
 
     public enum GrupoVenda { PARA_PRODUZIR, ESTOQUE, VENDIDOS }
@@ -221,7 +221,7 @@ public class ApiPainelController {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         var estoqueCritico = filamentos.fetchEstoqueCritico().map(f -> new FilamentoCatalogo(f.getId(), f.getNome(),
                 f.getCor(), decimal(f.getEstoqueGramas()), f.getCodigoCor(), decimal(f.getPesoRoloGramas()),
-                f.getMarca(), decimal(f.getPrecoRolo()))).orElse(null);
+                f.getMarca(), decimal(f.getPrecoRolo()), decimal(f.getEstoqueMinimoGramas()))).orElse(null);
         long aguardandoVenda = Math.max(0, indicadores.contarProduzidos() - indicadores.contarVendidos());
         return new DashboardLoja(decimal((BigDecimal) dados.get("lucroVendido")),
                 ((Number) dados.get("totalVendasLoja")).longValue(), decimal((BigDecimal) dados.get("horasProduzidas")),

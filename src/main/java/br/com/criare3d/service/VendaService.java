@@ -28,6 +28,8 @@ public class VendaService {
 
     @org.springframework.beans.factory.annotation.Autowired
     private MovimentacaoService movimentos;
+    @org.springframework.beans.factory.annotation.Autowired
+    private EmbalagemEstoqueService embalagemEstoque;
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private final CalculoHistoricoRepository calculoHistoricoRepository;
     private final VendaCalculoRepository vendaCalculoRepository;
@@ -104,6 +106,8 @@ public class VendaService {
         venda.setLucroUnitario(precoAplicado.subtract(descontoAplicado).subtract(taxasAplicadas)
             .subtract(calculo.getCustoTotal()).subtract(adicionalPorUnidade));
         vendaCalculoRepository.save(venda);
+        if (calculo.getEmbalagem() != null)
+            embalagemEstoque.consumir(calculo.getEmbalagem().getId(), unidades, "VENDA_EMBALAGEM");
         if (movimentos != null)
             movimentos.registrar("VENDA_3D", calculo.getNomePeca(), BigDecimal.valueOf(unidades).negate(), "un.", "lote", id);
 
@@ -161,6 +165,8 @@ public class VendaService {
         if (venda.getPedidoId() != null && !peloPedido) return ResultadoOperacao.PEDIDO_VINCULADO;
         if (unidades == null || unidades < 1 || unidades > venda.getUnidadesAtivas())
             return ResultadoOperacao.QUANTIDADE_VENDA_INVALIDA;
+        if (calculo.getEmbalagem() != null)
+            embalagemEstoque.devolver(calculo.getEmbalagem().getId(), unidades, "ESTORNO_EMBALAGEM");
         venda.setUnidadesCanceladas(venda.getUnidadesCanceladas() + unidades);
         if (movimentos != null)
             movimentos.registrar("CANCELAR_VENDA_3D", calculo.getNomePeca(), BigDecimal.valueOf(unidades), "un.", "lote", calculoId);

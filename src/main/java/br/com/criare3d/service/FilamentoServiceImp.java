@@ -37,9 +37,12 @@ public class FilamentoServiceImp implements FilamentoService {
 
     @Override
     public Filamento create(Filamento filamento) {
+        validarEstoque(filamento.getEstoqueGramas(), filamento.getEstoqueMinimoGramas());
         if (filamento.getEstoqueGramas() == null) {
             filamento.setEstoqueGramas(filamento.getPesoRoloGramas());
         }
+        if (filamento.getEstoqueMinimoGramas() == null && filamento.getPesoRoloGramas() != null)
+            filamento.setEstoqueMinimoGramas(filamento.getPesoRoloGramas().multiply(new BigDecimal("0.40")));
         filamento.setUsuario(usuarioLogadoService.buscarUsuarioAtual());
         var salvo = filamentoRepository.save(filamento);
         if (movimentos != null)
@@ -49,6 +52,7 @@ public class FilamentoServiceImp implements FilamentoService {
 
     @Override
     public Optional<Filamento> update(UUID id, Filamento patch) {
+        validarEstoque(patch.getEstoqueGramas(), patch.getEstoqueMinimoGramas());
         return fetchById(id).map(existing -> {
             if (patch.getNome() != null)
                 existing.setNome(patch.getNome());
@@ -72,11 +76,21 @@ public class FilamentoServiceImp implements FilamentoService {
                     movimentos.registrar("AJUSTE", existing.getNome() + " · " + existing.getCor(), patch.getEstoqueGramas().subtract(antes), "g", "filamento", id, existing.getId(), existing.getEstoqueGramas());
             }
 
+            if (patch.getEstoqueMinimoGramas() != null)
+                existing.setEstoqueMinimoGramas(patch.getEstoqueMinimoGramas());
+
             if (patch.getPrecoRolo() != null)
                 existing.setPrecoRolo(patch.getPrecoRolo());
 
             return filamentoRepository.save(existing);
         });
+    }
+
+    private static void validarEstoque(BigDecimal estoque, BigDecimal minimo) {
+        if (estoque != null && estoque.signum() < 0)
+            throw new IllegalArgumentException("O saldo de filamento não pode ser negativo.");
+        if (minimo != null && minimo.signum() < 0)
+            throw new IllegalArgumentException("O estoque mínimo de filamento não pode ser negativo.");
     }
 
     @Override

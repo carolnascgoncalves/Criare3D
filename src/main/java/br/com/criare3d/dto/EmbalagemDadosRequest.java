@@ -6,6 +6,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -26,10 +27,18 @@ public class EmbalagemDadosRequest {
     private @Getter
     @Setter BigDecimal custoUnitario;
 
+    @PositiveOrZero(message = "O estoque não pode ser negativo.")
+    private @Getter @Setter Integer estoqueUnidades;
+
+    @PositiveOrZero(message = "O mínimo não pode ser negativo.")
+    private @Getter @Setter Integer estoqueMinimoUnidades;
+
     public static EmbalagemDadosRequest toDto(Embalagem embalagem) {
         return EmbalagemDadosRequest.builder()
             .nome(embalagem.getNome())
             .custoUnitario(embalagem.getCustoUnitario())
+            .estoqueUnidades(embalagem.getEstoqueUnidades())
+            .estoqueMinimoUnidades(embalagem.getEstoqueMinimoUnidades())
             .build();
     }
 
@@ -37,6 +46,8 @@ public class EmbalagemDadosRequest {
         return Embalagem.builder()
             .nome(dto.getNome())
             .custoUnitario(dto.getCustoUnitario())
+            .estoqueUnidades(dto.getEstoqueUnidades())
+            .estoqueMinimoUnidades(dto.getEstoqueMinimoUnidades())
             .build();
     }
 }

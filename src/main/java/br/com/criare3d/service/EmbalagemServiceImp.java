@@ -18,32 +18,60 @@ public class EmbalagemServiceImp implements EmbalagemService {
     private final EmbalagemRepository embalagemRepository;
     private final UsuarioLogadoService usuarioLogadoService;
     private final CalculoHistoricoRepository calculoHistoricoRepository;
+    private final MovimentacaoService movimentos;
 
     public EmbalagemServiceImp(EmbalagemRepository embalagemRepository,
                                UsuarioLogadoService usuarioLogadoService,
-                               CalculoHistoricoRepository calculoHistoricoRepository) {
+                               CalculoHistoricoRepository calculoHistoricoRepository,
+                               MovimentacaoService movimentos) {
         this.embalagemRepository = embalagemRepository;
         this.usuarioLogadoService = usuarioLogadoService;
         this.calculoHistoricoRepository = calculoHistoricoRepository;
+        this.movimentos = movimentos;
     }
 
     @Override
     public Embalagem create(Embalagem embalagem) {
+        validarEstoque(embalagem.getEstoqueUnidades(), embalagem.getEstoqueMinimoUnidades());
         embalagem.setUsuario(usuarioLogadoService.buscarUsuarioAtual());
-        return embalagemRepository.save(embalagem);
+        Embalagem salva = embalagemRepository.save(embalagem);
+        if (salva.getEstoqueUnidades() != null && salva.getEstoqueUnidades() > 0)
+            movimentos.registrar("SALDO_INICIAL", salva.getNome(), BigDecimal.valueOf(salva.getEstoqueUnidades()), "un.", "embalagem", salva.getId());
+        return salva;
     }
 
     @Override
     public Optional<Embalagem> update(UUID id, Embalagem patch) {
         return fetchById(id).map(existing -> {
+            Integer saldoAntes = existing.getEstoqueUnidades();
+            Integer saldoNovo = patch.getEstoqueUnidades() != null ? patch.getEstoqueUnidades() : saldoAntes;
+            Integer minimoNovo = patch.getEstoqueMinimoUnidades() != null ? patch.getEstoqueMinimoUnidades() : existing.getEstoqueMinimoUnidades();
+            validarEstoque(saldoNovo, minimoNovo);
             if (patch.getNome() != null)
                 existing.setNome(patch.getNome());
 
             if (patch.getCustoUnitario() != null)
                 existing.setCustoUnitario(patch.getCustoUnitario());
 
+            if (patch.getEstoqueUnidades() != null) {
+                existing.setEstoqueUnidades(patch.getEstoqueUnidades());
+                BigDecimal delta = BigDecimal.valueOf(patch.getEstoqueUnidades().longValue() - (saldoAntes == null ? 0 : saldoAntes));
+                movimentos.registrar(saldoAntes == null ? "SALDO_INICIAL" : "AJUSTE", existing.getNome(), delta, "un.", "embalagem", id);
+            }
+            if (patch.getEstoqueMinimoUnidades() != null)
+                existing.setEstoqueMinimoUnidades(patch.getEstoqueMinimoUnidades());
+
             return embalagemRepository.save(existing);
         });
+    }
+
+    private static void validarEstoque(Integer estoque, Integer minimo) {
+        if (estoque != null && estoque < 0)
+            throw new IllegalArgumentException("O saldo da embalagem não pode ser negativo.");
+        if (minimo != null && minimo < 0)
+            throw new IllegalArgumentException("O estoque mínimo da embalagem não pode ser negativo.");
+        if (minimo != null && estoque == null)
+            throw new IllegalArgumentException("Informe o estoque atual para configurar o mínimo da embalagem.");
     }
 
     @Override

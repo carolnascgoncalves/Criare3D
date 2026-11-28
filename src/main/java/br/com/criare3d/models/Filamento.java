@@ -66,6 +66,10 @@ public class Filamento {
     private @Getter
     @Setter BigDecimal estoqueGramas;
 
+    @Column(name = "estoque_minimo_gramas", precision = 12, scale = 6)
+    private @Getter
+    @Setter BigDecimal estoqueMinimoGramas;
+
     @Column(name = "data_cadastro", nullable = false, updatable = false)
     private @Getter
     @Setter LocalDateTime dataCadastro;
