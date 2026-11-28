@@ -238,8 +238,10 @@ public class ApiPainelController {
         var recentes = historico.fetchRecentes(3).stream().map(l -> new Recente(l.id(), l.nomePeca(),
                 Boolean.TRUE.equals(l.vendido()) ? "Vendido" : Boolean.TRUE.equals(l.produzido()) ? "Produzido" : "Só cálculo",
                 decimal(l.custoTotal()), decimal(l.precoSugerido()), l.unidades())).toList();
-        var baixo = filamentos.fetchEstoqueCritico().map(f ->
-                new FilamentoCatalogo(f.getId(), f.getNome(), f.getCor(), decimal(f.getEstoqueGramas()), f.getCodigoCor(), decimal(f.getPesoRoloGramas()), f.getMarca(), decimal(f.getPrecoRolo()))).orElse(null);
+        FilamentoCatalogo baixo = filamentos.fetchEstoqueCritico().map(f -> new FilamentoCatalogo(
+                f.getId(), f.getNome(), f.getCor(), decimal(f.getEstoqueGramas()), f.getCodigoCor(),
+                decimal(f.getPesoRoloGramas()), f.getMarca(), decimal(f.getPrecoRolo()),
+                decimal(f.getEstoqueMinimoGramas()))).orElse(null);
         var config = configuracoes.buscarOuCriarConfiguracao();
         boolean horaConfigurada = Boolean.TRUE.equals(config.getMaoObraAtivada()) && config.getValorMaoObraHora() != null;
         return new InicioLoja(recentes, Math.max(0, indicadores.contarProduzidos() - indicadores.contarVendidos()), baixo, horaConfigurada);
