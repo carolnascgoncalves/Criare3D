@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface PedidoOrcamentoRepository extends JpaRepository<PedidoOrcamento, UUID> {
+    long countByArquivadoFalseAndStatusIn(Collection<br.com.criare3d.models.enums.StatusPedido> status);
+
     @org.springframework.data.jpa.repository.Query("select p from PedidoOrcamento p where p.compradorId=:id and p.arquivado=:arquivado and (:status is null or p.status=:status) and (lower(p.titulo) like lower(concat('%',:busca,'%')) or lower(p.cliente) like lower(concat('%',:busca,'%'))) order by p.criadoEm desc")
     org.springframework.data.domain.Page<PedidoOrcamento> buscarDoComprador(@org.springframework.data.repository.query.Param("id") java.util.UUID id, @org.springframework.data.repository.query.Param("arquivado") boolean arquivado, @org.springframework.data.repository.query.Param("busca") String busca, @org.springframework.data.repository.query.Param("status") br.com.criare3d.models.enums.StatusPedido status, org.springframework.data.domain.Pageable pagina);
 
@@ -80,4 +82,97 @@ public interface PedidoOrcamentoRepository extends JpaRepository<PedidoOrcamento
         and p.status<>br.com.criare3d.models.enums.StatusPedido.CANCELADO group by p.compradorId
         """)
     List<ResumoCliente> resumoPorComprador(@Param("ids") Collection<UUID> ids);
+
+    @Query("""
+        SELECT p.status, COUNT(p) FROM PedidoOrcamento p
+        WHERE p.arquivado=false AND p.criadoEm>=:inicio AND p.criadoEm<:fim
+        GROUP BY p.status
+        """)
+    List<Object[]> contagemPorStatus(@Param("inicio") java.time.LocalDateTime inicio,
+                                     @Param("fim") java.time.LocalDateTime fim);
+
+    @Query(value = """
+        WITH pedidos_com_valor AS (
+          SELECT p.id, COALESCE(p.cliente,'Cliente avulso') AS cliente, p.pago_em,
+            COALESCE(SUM(i.preco_unitario*i.quantidade),0) AS subtotal,
+            COALESCE(SUM(i.custo+i.taxas_unitarias*i.quantidade),0) AS custo_itens,
+            p.desconto, p.desconto_percentual, p.frete, p.custo_frete
+          FROM pedido_orcamento p LEFT JOIN item_pedido i ON i.tenant_id=p.tenant_id AND i.pedido_id=p.id
+          WHERE p.tenant_id=:tenantId AND NOT p.arquivado AND p.pago_em>=:inicio AND p.pago_em<:fim
+            AND p.status IN ('APROVADO','PRONTO','ENTREGUE')
+          GROUP BY p.id
+        )
+        SELECT COUNT(*), COALESCE(SUM(subtotal-CASE WHEN desconto_percentual IS NULL THEN desconto ELSE subtotal*desconto_percentual/100 END+frete),0),
+          COALESCE(SUM(subtotal-CASE WHEN desconto_percentual IS NULL THEN desconto ELSE subtotal*desconto_percentual/100 END+frete-custo_itens-custo_frete),0)
+        FROM pedidos_com_valor
+        """, nativeQuery = true)
+    Object[] resumoPedidosPagos(@Param("tenantId") UUID tenantId,
+                                @Param("inicio") java.time.LocalDateTime inicio,
+                                @Param("fim") java.time.LocalDateTime fim);
+
+    @Query(value = """
+        WITH pedidos_com_valor AS (
+          SELECT p.id, COALESCE(p.cliente,'Cliente avulso') AS cliente,
+            COALESCE(SUM(i.preco_unitario*i.quantidade),0) AS subtotal,
+            p.desconto, p.desconto_percentual, p.frete
+          FROM pedido_orcamento p LEFT JOIN item_pedido i ON i.tenant_id=p.tenant_id AND i.pedido_id=p.id
+          WHERE p.tenant_id=:tenantId AND NOT p.arquivado AND p.pago_em>=:inicio AND p.pago_em<:fim
+            AND p.status IN ('APROVADO','PRONTO','ENTREGUE')
+          GROUP BY p.id
+        )
+        SELECT cliente, COALESCE(SUM(subtotal-CASE WHEN desconto_percentual IS NULL THEN desconto ELSE subtotal*desconto_percentual/100 END+frete),0), COUNT(*)
+        FROM pedidos_com_valor GROUP BY cliente ORDER BY SUM(subtotal-CASE WHEN desconto_percentual IS NULL THEN desconto ELSE subtotal*desconto_percentual/100 END+frete) DESC
+        LIMIT 5
+        """, nativeQuery = true)
+    List<Object[]> clientesPorVenda(@Param("tenantId") UUID tenantId,
+                                    @Param("inicio") java.time.LocalDateTime inicio,
+                                    @Param("fim") java.time.LocalDateTime fim);
+
+    @Query(value = """
+        WITH em_aberto AS (
+          SELECT p.id, COALESCE(SUM(i.preco_unitario*i.quantidade),0) AS subtotal,
+            COALESCE(SUM(i.custo+i.taxas_unitarias*i.quantidade),0) AS custos,
+            p.desconto, p.desconto_percentual, p.frete, p.previsao
+          FROM pedido_orcamento p LEFT JOIN item_pedido i ON i.tenant_id=p.tenant_id AND i.pedido_id=p.id
+          WHERE p.tenant_id=:tenantId AND NOT p.arquivado AND p.pago_em IS NULL
+            AND p.status IN ('APROVADO','PRONTO','ENTREGUE')
+          GROUP BY p.id
+        ), valores AS (
+          SELECT GREATEST(0, subtotal-CASE WHEN desconto_percentual IS NULL THEN desconto ELSE subtotal*desconto_percentual/100 END+frete) AS total,
+            previsao::date AS vencimento FROM em_aberto
+        )
+        SELECT COALESCE(SUM(total),0),
+          COALESCE(SUM(total) FILTER (WHERE vencimento<CURRENT_DATE),0),
+          COALESCE(SUM(total) FILTER (WHERE vencimento=CURRENT_DATE),0),
+          COALESCE(SUM(total) FILTER (WHERE vencimento>CURRENT_DATE AND vencimento<=CURRENT_DATE+7),0),
+          COALESCE(SUM(total) FILTER (WHERE vencimento>CURRENT_DATE+7 AND vencimento<=CURRENT_DATE+30),0)
+        FROM valores
+        """, nativeQuery = true)
+    Object[] receberPorVencimento(@Param("tenantId") UUID tenantId);
+
+    @Query("""
+        SELECT p FROM PedidoOrcamento p LEFT JOIN FETCH p.itens
+        WHERE p.arquivado=false AND p.status=br.com.criare3d.models.enums.StatusPedido.APROVADO
+        ORDER BY p.previsao, p.criadoEm
+        """)
+    List<br.com.criare3d.models.PedidoOrcamento> filaProducao(org.springframework.data.domain.Pageable pageable);
+
+    @Query("""
+        SELECT AVG(p.total), COUNT(p), SUM(p.total)
+        FROM PedidoOrcamento p
+        WHERE p.arquivado=false AND p.pagoEm>=:inicio AND p.pagoEm<:fim
+          AND p.status IN (br.com.criare3d.models.enums.StatusPedido.APROVADO,
+                           br.com.criare3d.models.enums.StatusPedido.PRONTO,
+                           br.com.criare3d.models.enums.StatusPedido.ENTREGUE)
+        """)
+    Object[] resumoPedidosPagos(@Param("inicio") java.time.LocalDateTime inicio,
+                                @Param("fim") java.time.LocalDateTime fim);
+
+    @Query("""
+        SELECT p FROM PedidoOrcamento p
+        WHERE p.arquivado=false AND p.status=br.com.criare3d.models.enums.StatusPedido.ENTREGUE
+          AND p.entregueEm>=:inicio AND p.entregueEm<:fim AND p.aprovadoEm IS NOT NULL
+        """)
+    List<br.com.criare3d.models.PedidoOrcamento> entreguesNoPeriodo(@Param("inicio") java.time.LocalDateTime inicio,
+                                                                    @Param("fim") java.time.LocalDateTime fim);
 }

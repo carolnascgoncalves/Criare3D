@@ -19,7 +19,12 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.security.SecureRandom;
 import java.util.*;
 
@@ -27,8 +32,9 @@ import java.util.*;
 @Transactional
 public class ClienteAdminService {
     private final java.time.Clock clock;
-    private static final int LOGO_MAX_BYTES = 1_000_000;
+    private static final int LOGO_MAX_BYTES = 5_000_000;
     private static final int LOGO_MAX_LADO = 1024;
+    private static final int IMAGEM_MAX_LADO_ORIGINAL = 12_000;
     private static final SecureRandom GERADOR = new SecureRandom();
 
     private final TenantRepository tenantRepository;
@@ -79,6 +85,10 @@ public class ClienteAdminService {
     }
 
     public ClienteCriado criar(ClienteAdminRequest request, MultipartFile arquivoLogo) {
+        return criar(request, arquivoPresente(arquivoLogo) ? lerLogoPng(arquivoLogo) : null);
+    }
+
+    public ClienteCriado criar(ClienteAdminRequest request, byte[] logoBytes) {
         normalizar(request);
         validarTema(request);
         validarNovoSlug(request.getSlug());
@@ -89,7 +99,7 @@ public class ClienteAdminService {
         tenant.setSlug(request.getSlug());
         tenant.setAtivo(request.isAtivo());
         tenant.setTemaVersao(1L);
-        if (arquivoPresente(arquivoLogo)) tenant.setLogo(lerLogoPng(arquivoLogo));
+        if (logoBytes != null && logoBytes.length > 0) tenant.setLogo(validarLogo(logoBytes));
         Tenant tenantSalvo = tenantRepository.saveAndFlush(tenant);
 
         String senhaTemporaria = gerarSenhaTemporaria();
@@ -203,6 +213,59 @@ public class ClienteAdminService {
         return new LogoCliente(logo, tipoImagem(logo));
     }
 
+    public SugestaoTema sugerirTema(MultipartFile imagem) {
+        if (!arquivoPresente(imagem)) throw new IllegalArgumentException("Escolha uma imagem para sugerir as cores.");
+        if (imagem.getSize() > LOGO_MAX_BYTES) throw new IllegalArgumentException("A imagem deve ter no máximo 5 MB.");
+        try {
+            return sugerirTema(imagem.getBytes());
+        } catch (IOException erro) {
+            throw new IllegalArgumentException("Não foi possível analisar esta imagem.");
+        }
+    }
+
+    public SugestaoTema sugerirTema(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) throw new IllegalArgumentException("Escolha uma imagem para sugerir as cores.");
+        if (bytes.length > LOGO_MAX_BYTES) throw new IllegalArgumentException("A imagem deve ter no máximo 5 MB.");
+        try {
+            tipoImagem(bytes);
+            var bitmap = lerImagemRedimensionada(bytes, 512).imagem();
+            if (bitmap == null) throw new IllegalArgumentException("Envie uma imagem PNG ou JPG/JPEG válida.");
+            float melhorSaturacao = 0.18f, matiz = 0.08f;
+            int passoX = Math.max(1, bitmap.getWidth() / 48), passoY = Math.max(1, bitmap.getHeight() / 48);
+            for (int y = passoY / 2; y < bitmap.getHeight(); y += passoY) {
+                for (int x = passoX / 2; x < bitmap.getWidth(); x += passoX) {
+                    int pixel = bitmap.getRGB(x, y);
+                    if (((pixel >>> 24) & 0xff) < 180) continue;
+                    float[] hsb = Color.RGBtoHSB((pixel >>> 16) & 0xff, (pixel >>> 8) & 0xff, pixel & 0xff, null);
+                    if (hsb[1] > melhorSaturacao && hsb[2] > 0.18f && hsb[2] < 0.92f) {
+                        melhorSaturacao = hsb[1];
+                        matiz = hsb[0];
+                    }
+                }
+            }
+            // Use the logo's dominant hue for a subtle near-white canvas instead
+            // of forcing every generated palette onto the same beige background.
+            int fundoRgb = Color.HSBtoRGB(matiz, 0.10f, 0.985f);
+            String fundo = String.format(Locale.ROOT, "#%02x%02x%02x",
+                    (fundoRgb >> 16) & 255, (fundoRgb >> 8) & 255, fundoRgb & 255);
+            String primaria = corComContraste(matiz, 0.62f, 0.38f, fundo, 4.5);
+            String destaque = corComContraste((matiz + 0.035f) % 1f, 0.48f, 0.76f, fundo, 3.0);
+            return new SugestaoTema(primaria, destaque, fundo);
+        } catch (IOException erro) {
+            throw new IllegalArgumentException("Não foi possível analisar esta imagem.");
+        }
+    }
+
+    private String corComContraste(float matiz, float saturacao, float brilho, String fundo, double minimo) {
+        float b = brilho;
+        for (int i = 0; i < 24; i++, b *= 0.93f) {
+            int rgb = Color.HSBtoRGB(matiz, saturacao, b);
+            String hex = String.format(Locale.ROOT, "#%02x%02x%02x", (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+            if (contraste(hex, fundo) >= minimo) return hex;
+        }
+        return "#492e1e";
+    }
+
     private Tenant buscarTenant(UUID id) {
         return tenantRepository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("Cliente não encontrado."));
@@ -265,31 +328,58 @@ public class ClienteAdminService {
 
     private byte[] lerLogoPng(MultipartFile arquivo) {
         if (arquivo.getSize() > LOGO_MAX_BYTES) {
-            throw new IllegalArgumentException("O logo deve ter no máximo 1 MB.");
+            throw new IllegalArgumentException("O logo deve ter no máximo 5 MB.");
         }
         try {
-            byte[] bytes = arquivo.getBytes();
-            tipoImagem(bytes);
-            validarDimensoesImagem(bytes);
-            return bytes;
+            return validarLogo(arquivo.getBytes());
         } catch (IOException ex) {
             throw new IllegalArgumentException("Não foi possível ler o arquivo do logo.");
         }
     }
 
-    private void validarDimensoesImagem(byte[] bytes) throws IOException {
+    private byte[] validarLogo(byte[] bytes) {
+        if (bytes.length > LOGO_MAX_BYTES) throw new IllegalArgumentException("O logo deve ter no máximo 5 MB.");
+        try {
+            tipoImagem(bytes);
+            ImagemRedimensionada imagem = lerImagemRedimensionada(bytes, LOGO_MAX_LADO);
+            if (imagem.larguraOriginal() <= LOGO_MAX_LADO && imagem.alturaOriginal() <= LOGO_MAX_LADO) return bytes;
+            ByteArrayOutputStream saida = new ByteArrayOutputStream();
+            if (!ImageIO.write(imagem.imagem(), "png", saida)) throw new IOException("Não foi possível redimensionar o logo.");
+            byte[] resultado = saida.toByteArray();
+            if (resultado.length > LOGO_MAX_BYTES) throw new IllegalArgumentException("A imagem redimensionada ainda ficou grande. Escolha outra foto.");
+            return resultado;
+        } catch (IOException ex) {
+            throw new IllegalArgumentException("Não foi possível ler o arquivo do logo.");
+        }
+    }
+
+    private record ImagemRedimensionada(BufferedImage imagem, int larguraOriginal, int alturaOriginal) {}
+
+    private ImagemRedimensionada lerImagemRedimensionada(byte[] bytes, int ladoMaximo) throws IOException {
         try (ImageInputStream entrada = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             if (entrada == null) throw new IllegalArgumentException("Envie uma imagem PNG ou JPG/JPEG válida.");
             Iterator<ImageReader> leitores = ImageIO.getImageReaders(entrada);
             if (!leitores.hasNext()) throw new IllegalArgumentException("Envie uma imagem PNG ou JPG/JPEG válida.");
             ImageReader leitor = leitores.next();
             try {
-                leitor.setInput(entrada, true, true);
+                leitor.setInput(entrada, false, true);
                 int largura = leitor.getWidth(0);
                 int altura = leitor.getHeight(0);
-                if (largura < 1 || altura < 1 || largura > LOGO_MAX_LADO || altura > LOGO_MAX_LADO) {
-                    throw new IllegalArgumentException("O logo deve ter no máximo 1024 × 1024 pixels.");
-                }
+                if (largura < 1 || altura < 1 || largura > IMAGEM_MAX_LADO_ORIGINAL || altura > IMAGEM_MAX_LADO_ORIGINAL) throw new IllegalArgumentException("A foto é grande demais para analisar. Escolha uma imagem menor.");
+                int amostra = Math.max(1, (int) Math.ceil(Math.max(largura, altura) / (double) ladoMaximo));
+                var parametros = leitor.getDefaultReadParam();
+                if (amostra > 1) parametros.setSourceSubsampling(amostra, amostra, 0, 0);
+                BufferedImage lida = leitor.read(0, parametros);
+                int maior = Math.max(lida.getWidth(), lida.getHeight());
+                if (maior <= ladoMaximo) return new ImagemRedimensionada(lida, largura, altura);
+                double escala = ladoMaximo / (double) maior;
+                int novaLargura = Math.max(1, (int) Math.round(lida.getWidth() * escala));
+                int novaAltura = Math.max(1, (int) Math.round(lida.getHeight() * escala));
+                BufferedImage reduzida = new BufferedImage(novaLargura, novaAltura, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D grafico = reduzida.createGraphics();
+                try { grafico.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR); grafico.drawImage(lida, 0, 0, novaLargura, novaAltura, null); }
+                finally { grafico.dispose(); }
+                return new ImagemRedimensionada(reduzida, largura, altura);
             } finally {
                 leitor.dispose();
             }
@@ -361,6 +451,8 @@ public class ClienteAdminService {
 
     public record ClienteCriado(UUID tenantId, String emailAcesso, String senhaTemporaria) {
     }
+
+    public record SugestaoTema(String corPrimaria, String corDestaque, String corFundo) {}
 
     public record LogoCliente(byte[] bytes, org.springframework.http.MediaType tipo) {
     }

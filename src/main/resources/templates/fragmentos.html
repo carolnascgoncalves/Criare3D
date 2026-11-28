@@ -20,6 +20,7 @@
     <link th:if="${paginaAtiva != 'inicio' and paginaAtiva != 'dashboard' and paginaAtiva != 'compradores' and paginaAtiva != 'movimentacoes'}"
           rel="stylesheet" th:href="@{/css/cssCalculo.css}" data-turbo-track="dynamic">
     <link th:href="@{/css/componentes.css}" rel="stylesheet" data-turbo-track="reload">
+    <link th:if="${paginaAtiva == 'admin' or paginaAtiva == 'clientes'}" th:href="@{/css/admin-plataforma.css}" rel="stylesheet" data-turbo-track="reload">
     <link th:if="${paginaAtiva == 'simulacao' or paginaAtiva == 'orcamentos'}" rel="stylesheet" th:href="@{/css/simulacao.css}" data-turbo-track="dynamic">
     <link th:if="${paginaAtiva == 'compradores' or paginaAtiva == 'movimentacoes'}" rel="stylesheet" th:href="@{/css/clientes-extrato.css}" data-turbo-track="dynamic">
     <link th:if="${temaCssUrl != null}" rel="stylesheet" th:href="${temaCssUrl}" data-turbo-track="reload">
@@ -76,7 +77,7 @@
 
 <nav th:fragment="menu" class="menu-principal" aria-label="Navegação principal">
     <div class="menu-lateral-topo">
-        <a th:href="${tenantDisponivel} ? @{/} : @{/clientes/listar}" class="marca" th:title="${tenantNome}">
+        <a th:href="${tenantDisponivel} ? @{/} : @{/admin}" class="marca" th:title="${tenantNome}">
             <img th:src="${tenantLogoUrl}" th:alt="${tenantNome}" class="marca-icone" width="36" height="36" decoding="async">
             <span th:text="${tenantNome}">Criare 3D</span>
         </a>
@@ -131,7 +132,8 @@
 
         <section class="menu-lateral-grupo" sec:authorize="hasRole('ADMIN')" aria-label="Administração">
             <span class="menu-lateral-titulo">Administração</span>
-            <a th:href="@{/clientes/listar}" class="menu-link menu-lateral-link" th:classappend="${paginaAtiva == 'clientes' ? ' menu-link-ativo' : ''}" th:attr="aria-current=${paginaAtiva == 'clientes' ? 'page' : null}" title="Empresas e acessos"><i class="bi bi-building" aria-hidden="true"></i><span>Empresas e acessos</span></a>
+            <a th:href="@{/admin}" class="menu-link menu-lateral-link" th:classappend="${paginaAtiva == 'admin' ? ' menu-link-ativo' : ''}" th:attr="aria-current=${paginaAtiva == 'admin' ? 'page' : null}" title="Visão geral"><i class="bi bi-pie-chart" aria-hidden="true"></i><span>Visão geral</span></a>
+            <a th:href="@{/clientes/listar}" class="menu-link menu-lateral-link" th:classappend="${paginaAtiva == 'clientes' ? ' menu-link-ativo' : ''}" th:attr="aria-current=${paginaAtiva == 'clientes' ? 'page' : null}" title="Clientes"><i class="bi bi-building" aria-hidden="true"></i><span>Clientes</span></a>
         </section>
     </div>
 

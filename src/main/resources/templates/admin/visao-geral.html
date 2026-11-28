@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragmentos :: cabecalho('Visão geral · Administração')}"></head>
+<body>
+<nav th:replace="~{fragmentos :: menu}"></nav>
+<main class="pagina admin-plataforma">
+    <header class="admin-cabecalho">
+        <div class="admin-marca">
+            <img class="admin-brand-symbol" th:src="@{/images/cost3d/icone-robo-offwhite.svg}" alt="Cost3D" width="44" height="44">
+            <div><span>Administração da plataforma</span><h1>Visão geral</h1></div>
+        </div>
+        <a class="botao botao-principal" th:href="@{/clientes/novo}"><i class="bi bi-person-plus"></i> Novo cliente</a>
+    </header>
+
+    <nav class="admin-abas" aria-label="Administração">
+        <a class="ativa" th:href="@{/admin}"><i class="bi bi-pie-chart"></i> Visão geral</a>
+        <a th:href="@{/clientes/listar}"><i class="bi bi-buildings"></i> Clientes</a>
+        <a th:href="@{/conta}"><i class="bi bi-person-circle"></i> Minha conta</a>
+    </nav>
+
+    <section class="admin-indicadores" aria-label="Indicadores da plataforma">
+        <article><span>Clientes</span><strong th:text="${visao.clientes}">0</strong><small><span th:text="${visao.ativos}">0</span> ativos · <span th:text="${visao.desativados}">0</span> desativados</small></article>
+        <article><span>Cálculos feitos</span><strong th:text="${visao.calculos}">0</strong><small>somando todas as contas</small></article>
+        <article><span>Acessaram na semana</span><strong><span th:text="${visao.acessaramNaSemana}">0</span> de <span th:text="${visao.clientes}">0</span></strong><small>clientes com acesso recente</small></article>
+        <article class="alerta"><span>Sem nenhum uso</span><strong th:text="${visao.semUso}">0</strong><small>sem cálculos registrados</small></article>
+    </section>
+
+    <section class="admin-painel">
+        <div class="admin-painel-titulo"><h2>Cálculos por dia</h2><span>Últimos 14 dias</span></div>
+        <div class="admin-grafico" role="img" aria-label="Cálculos feitos por dia nos últimos 14 dias">
+            <div class="admin-grafico-barras">
+                <div th:each="dia : ${visao.dias}" class="admin-grafico-coluna" th:title="|${#temporals.format(dia.data, 'dd/MM')}: ${dia.calculos} cálculos|"><i th:style="|height:${dia.calculos == 0 ? 3 : (dia.calculos * 100 / visao.maximoDia)}%|"></i><small th:text="${#temporals.format(dia.data, 'dd/MM')}">27/11</small></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="admin-painel">
+        <div class="admin-painel-titulo"><h2>Uso por cliente</h2><a th:href="@{/clientes/listar}">Ver clientes <i class="bi bi-arrow-right"></i></a></div>
+        <div class="admin-ranking" th:each="cliente : ${visao.usoPorCliente}">
+            <a th:href="@{/clientes/{id}(id=${cliente.id})}" th:text="${cliente.nome}">Nome da loja</a>
+            <div class="admin-ranking-trilho"><i th:style="|width:${visao.calculos == 0 ? 0 : (cliente.quantidadeCalculos * 100 / visao.maiorUso)}%|"></i></div>
+            <strong th:text="${cliente.quantidadeCalculos != null ? cliente.quantidadeCalculos : 0}">0</strong>
+        </div>
+        <p class="admin-vazio" th:if="${#lists.isEmpty(visao.usoPorCliente)}">Cadastre o primeiro cliente para acompanhar o uso da plataforma.</p>
+    </section>
+
+    <section class="admin-painel admin-atencao">
+        <div class="admin-painel-titulo"><h2>Precisa de atenção</h2><span>Acessos que podem precisar de acompanhamento</span></div>
+        <a class="admin-atencao-linha" th:each="cliente : ${visao.atencao}" th:href="@{/clientes/{id}(id=${cliente.id})}">
+            <span class="admin-atencao-icone" th:classappend="${cliente.ultimoAcesso == null ? ' nunca' : ''}"><i class="bi" th:classappend="${cliente.ultimoAcesso == null ? ' bi-person-x' : ' bi-clock-history'}"></i></span>
+            <span class="admin-atencao-texto"><strong th:text="${cliente.ultimoAcesso == null ? cliente.nome + ' ainda não acessou' : cliente.nome + ' sem acesso recente'}">Cliente sem acesso recente</strong><small th:text="${cliente.ultimoAcesso == null ? 'Confira o acesso inicial e os dados da conta' : 'Último acesso em ' + #temporals.format(cliente.ultimoAcesso, 'dd/MM/yyyy')}">Confira os dados da conta</small></span>
+            <span class="admin-link-detalhe">Ver cliente <i class="bi bi-chevron-right"></i></span>
+        </a>
+        <p class="admin-vazio" th:if="${#lists.isEmpty(visao.atencao)}">Tudo certo: todos os clientes acessaram recentemente.</p>
+    </section>
+</main>
+</body>
+</html>

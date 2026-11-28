@@ -78,6 +78,7 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers("/actuator/**").denyAll()
                 .requestMatchers("/usuarios/**").hasRole("ADMIN")
+                .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")
                 .requestMatchers("/clientes", "/clientes/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )

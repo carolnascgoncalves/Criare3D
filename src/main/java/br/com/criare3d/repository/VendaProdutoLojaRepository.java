@@ -52,6 +52,9 @@ public interface VendaProdutoLojaRepository extends JpaRepository<VendaProdutoLo
         """)
     Resumo resumir(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
 
+    @Query("select count(v) from VendaProdutoLoja v where v.dataVenda>=:inicio and v.dataVenda<:fim and v.quantidade>v.canceladas")
+    long contarVendasNoPeriodo(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
+
     @Query("""
         select year(v.dataVenda),month(v.dataVenda),day(v.dataVenda),sum(((v.precoUnitario-v.custoUnitario)*(v.quantidade-v.canceladas)-round(v.custoEmbalagem*coalesce(v.quantidadeEmbalagens,v.quantidade)*(v.quantidade-v.canceladas)/v.quantidade,2)))
         from VendaProdutoLoja v where v.dataVenda>=:inicio and v.dataVenda<:fim and v.custoUnitario is not null and v.quantidade>v.canceladas

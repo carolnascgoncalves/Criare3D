@@ -1,6 +1,7 @@
 package br.com.criare3d.api;
 
 import br.com.criare3d.security.UsuarioPrincipal;
+import br.com.criare3d.service.AdminConsoleService;
 import br.com.criare3d.service.TenantTemaCache;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -17,9 +18,11 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 public class ApiTenantController {
     private final TenantTemaCache temas;
+    private final AdminConsoleService console;
 
-    public ApiTenantController(TenantTemaCache temas) {
+    public ApiTenantController(TenantTemaCache temas, AdminConsoleService console) {
         this.temas = temas;
+        this.console = console;
     }
 
     public record Tema(
@@ -29,11 +32,14 @@ public class ApiTenantController {
             String corDestaque,
             String corFundo,
             Long versao,
-            String logoUrl) {}
+            String logoUrl,
+            java.util.Map<String, Boolean> recursos,
+            AdminConsoleService.Dashboard dashboard) {}
 
     @GetMapping
     public Tema tema(@AuthenticationPrincipal UsuarioPrincipal usuario) {
         var tema = temas.buscarTema(usuario.getTenantId()).orElseThrow();
+        var configuracao = console.configuracao(usuario.getTenantId());
         return new Tema(
                 usuario.getTenantId(),
                 tema.getNome(),
@@ -43,7 +49,8 @@ public class ApiTenantController {
                 tema.getTemaVersao(),
                 Boolean.TRUE.equals(tema.getTemLogo())
                         ? "/api/v1/tenant/logo?v=" + tema.getTemaVersao()
-                        : null);
+                        : null,
+                configuracao.recursos(), configuracao.dashboard());
     }
 
     @GetMapping("/icone")

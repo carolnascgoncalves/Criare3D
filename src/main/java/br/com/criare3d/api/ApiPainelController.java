@@ -178,7 +178,7 @@ public class ApiPainelController {
             long calculadas, long produzidas, long vendidas, List<CustoPainel> custos, CadastrosPainel cadastros,
             List<VendasCategoria> categorias, String lucroPlataformas, String variacaoLucro,
             List<PontoProducao> ritmoProducao, BigDecimal receber, long aguardandoVenda,
-            FilamentoCatalogo estoqueCritico) {}
+            FilamentoCatalogo estoqueCritico, java.util.Map<String, Object> widgets) {}
 
     @GetMapping("/dashboard")
     public DashboardLoja dashboard(@RequestParam(defaultValue = "30")
@@ -229,7 +229,8 @@ public class ApiPainelController {
                 ((Number) dados.get("fluxoCalculados")).longValue(), ((Number) dados.get("fluxoProduzidos")).longValue(),
                 ((Number) dados.get("fluxoVendidos")).longValue(), custos, cadastros, categorias,
                 decimal((BigDecimal) dados.get("lucroPlataformas")), (String) dados.get("textoVariacaoLucro"),
-                ritmoProducao, receber, aguardandoVenda, estoqueCritico);
+                ritmoProducao, receber, aguardandoVenda, estoqueCritico,
+                (java.util.Map<String, Object>) dados.getOrDefault("widgets", java.util.Map.of()));
     }
 
     @GetMapping("/inicio")

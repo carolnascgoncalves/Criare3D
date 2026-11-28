@@ -52,7 +52,7 @@ public class TenantObrigatorioFilter extends OncePerRequestFilter {
         }
 
         if (principal.getPerfil() == Perfil.ADMIN && request.getMethod().equals("GET")) {
-            response.sendRedirect(request.getContextPath() + "/clientes/listar");
+            response.sendRedirect(request.getContextPath() + "/admin");
             return;
         }
 
@@ -77,6 +77,8 @@ public class TenantObrigatorioFilter extends OncePerRequestFilter {
             || caminho.equals("/senha")
             || caminho.startsWith("/senha/")
             || caminho.startsWith("/usuarios/")
+            || caminho.equals("/admin")
+            || caminho.startsWith("/admin/")
             || caminho.equals("/clientes")
             || caminho.startsWith("/clientes/")
             || caminho.startsWith("/vendor/")

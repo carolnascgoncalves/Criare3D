@@ -59,4 +59,17 @@ public interface CompradorRepository extends JpaRepository<Comprador, UUID> {
         from comprador c where c.tenant_id=:tenant
         """, nativeQuery = true)
     Contadores contadores(@Param("tenant") UUID tenant, @Param("corte") LocalDateTime corte);
+
+    @Query(value = """
+        SELECT c.nome, MAX(p.pago_em), COUNT(p.id)
+        FROM comprador c LEFT JOIN pedido_orcamento p
+          ON p.tenant_id=c.tenant_id AND p.comprador_id=c.id AND NOT p.arquivado
+          AND p.status IN ('APROVADO','PRONTO','ENTREGUE')
+        WHERE c.tenant_id=:tenant AND NOT c.arquivado
+        GROUP BY c.id,c.nome
+        HAVING MAX(p.pago_em) IS NULL OR MAX(p.pago_em)<:corte
+        ORDER BY MAX(p.pago_em) NULLS FIRST
+        LIMIT 5
+        """, nativeQuery = true)
+    List<Object[]> clientesSemCompra(@Param("tenant") UUID tenant, @Param("corte") LocalDateTime corte);
 }

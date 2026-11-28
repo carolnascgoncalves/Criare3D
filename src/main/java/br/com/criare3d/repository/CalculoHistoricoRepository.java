@@ -325,6 +325,75 @@ public interface CalculoHistoricoRepository extends JpaRepository<CalculoHistori
         """)
     List<Object[]> somarHorasPorImpressoraDesde(@Param("inicio") LocalDateTime inicio);
 
+    @Query("""
+        SELECT h.nomePeca, SUM(v.unidades-v.unidadesCanceladas),
+               SUM(COALESCE(v.lucroUnitario,h.lucroLiquido)*(v.unidades-v.unidadesCanceladas))
+        FROM VendaCalculo v JOIN v.calculo h
+        WHERE v.dataVenda>=:inicio AND v.dataVenda<:fim AND v.unidades>v.unidadesCanceladas
+        GROUP BY h.nomePeca ORDER BY SUM(v.unidades-v.unidadesCanceladas) DESC
+        """)
+    List<Object[]> topPecasVendidas(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim,
+                                    org.springframework.data.domain.Pageable pageable);
+
+    @Query("""
+        SELECT h.nomePeca, SUM(v.unidades-v.unidadesCanceladas),
+               SUM(COALESCE(v.lucroUnitario,h.lucroLiquido)*(v.unidades-v.unidadesCanceladas))
+        FROM VendaCalculo v JOIN v.calculo h
+        WHERE v.dataVenda>=:inicio AND v.dataVenda<:fim AND v.unidades>v.unidadesCanceladas
+        GROUP BY h.nomePeca ORDER BY SUM(COALESCE(v.lucroUnitario,h.lucroLiquido)*(v.unidades-v.unidadesCanceladas)) DESC
+        """)
+    List<Object[]> topPecasLucrativas(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim,
+                                      org.springframework.data.domain.Pageable pageable);
+
+    @Query("""
+        SELECT YEAR(v.dataVenda), MONTH(v.dataVenda),
+               SUM(v.unidades-v.unidadesCanceladas),
+               SUM(COALESCE(v.precoUnitario,h.precoVendaPlataforma,h.precoSugerido)*(v.unidades-v.unidadesCanceladas))
+        FROM VendaCalculo v JOIN v.calculo h
+        WHERE v.dataVenda>=:inicio AND v.dataVenda<:fim AND v.unidades>v.unidadesCanceladas
+        GROUP BY YEAR(v.dataVenda), MONTH(v.dataVenda)
+        ORDER BY YEAR(v.dataVenda), MONTH(v.dataVenda)
+        """)
+    List<Object[]> vendasPorMes(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
+
+    @Query("""
+        SELECT COALESCE(h.plataformaVenda,'NENHUMA'), SUM(v.taxasUnitarias*(v.unidades-v.unidadesCanceladas)),
+               SUM(COALESCE(v.lucroUnitario,h.lucroLiquido)*(v.unidades-v.unidadesCanceladas))
+        FROM VendaCalculo v JOIN v.calculo h
+        WHERE v.dataVenda>=:inicio AND v.dataVenda<:fim AND v.unidades>v.unidadesCanceladas
+        GROUP BY COALESCE(h.plataformaVenda,'NENHUMA') ORDER BY SUM(v.taxasUnitarias*(v.unidades-v.unidadesCanceladas)) DESC
+        """)
+    List<Object[]> taxasPorPlataforma(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
+
+    @Query("""
+        SELECT h.nomePeca, SUM(h.unidades-h.unidadesVendidas), MAX(h.dataProducao)
+        FROM CalculoHistorico h
+        WHERE h.produzido=true AND h.unidades>h.unidadesVendidas
+        GROUP BY h.nomePeca ORDER BY MAX(h.dataProducao)
+        """)
+    List<Object[]> pecasParadas(org.springframework.data.domain.Pageable pageable);
+
+    @Query("""
+        SELECT COALESCE(i.corFilamento,i.nomeFilamento), SUM((i.quantidadeFilamentoGramas+i.purgaGramas)*h.unidades)
+        FROM CalculoHistorico h JOIN h.itensFilamento i
+        WHERE h.produzido=true AND h.dataProducao>=:inicio AND h.dataProducao<:fim
+        GROUP BY COALESCE(i.corFilamento,i.nomeFilamento)
+        ORDER BY SUM((i.quantidadeFilamentoGramas+i.purgaGramas)*h.unidades) DESC
+        """)
+    List<Object[]> consumoFilamentoPorCor(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
+
+    @Query(value = """
+        SELECT COUNT(DISTINCT COALESCE(v.pedido_id::text,v.id::text)),
+               COALESCE(SUM(v.preco_unitario*(v.unidades-v.unidades_canceladas)),0),
+               COALESCE(SUM(COALESCE(v.lucro_unitario,ch.lucro_liquido_hist)*(v.unidades-v.unidades_canceladas)),0),
+               COALESCE(SUM(COALESCE(v.taxas_unitarias,0)*(v.unidades-v.unidades_canceladas)),0)
+        FROM venda_calculo v JOIN calculo_historico ch ON ch.tenant_id=v.tenant_id AND ch.id=v.calculo_id
+        WHERE v.tenant_id=:tenantId AND v.data_venda>=:inicio AND v.data_venda<:fim
+          AND v.pedido_id IS NULL AND v.unidades>v.unidades_canceladas
+        """, nativeQuery = true)
+    Object[] resumoVendasParaWidgets(@Param("tenantId") UUID tenantId, @Param("inicio") LocalDateTime inicio,
+                                    @Param("fim") LocalDateTime fim);
+
     @Query(value = """
         SELECT new br.com.criare3d.dto.HistoricoListaResponse(
             h.id, h.nomePeca, h.dataCalculo, h.plataformaVenda,

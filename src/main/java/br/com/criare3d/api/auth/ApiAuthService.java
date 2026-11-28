@@ -3,8 +3,10 @@ package br.com.criare3d.api.auth;
 import br.com.criare3d.exception.RegraNegocioException;
 import br.com.criare3d.security.LimiteLogin;
 import br.com.criare3d.security.UsuarioPrincipal;
+import br.com.criare3d.service.AdminConsoleService;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,23 +26,32 @@ public class ApiAuthService {
     private final PasswordEncoder senhas;
     private final LimiteLogin limite;
     private final Clock clock;
+    private final AdminConsoleService adminConsole;
     private final String hashInexistente;
     private final SecureRandom aleatorio = new SecureRandom();
 
+    @Autowired
     public ApiAuthService(
             JdbcTemplate jdbc,
             ApiContas contas,
             ApiJwtService jwt,
             PasswordEncoder senhas,
             LimiteLogin limite,
-            Clock clock) {
+            Clock clock,
+            AdminConsoleService adminConsole) {
         this.jdbc = jdbc;
         this.contas = contas;
         this.jwt = jwt;
         this.senhas = senhas;
         this.limite = limite;
         this.clock = clock;
+        this.adminConsole = adminConsole;
         hashInexistente = senhas.encode(UUID.randomUUID().toString());
+    }
+
+    public ApiAuthService(JdbcTemplate jdbc, ApiContas contas, ApiJwtService jwt,
+            PasswordEncoder senhas, LimiteLogin limite, Clock clock) {
+        this(jdbc, contas, jwt, senhas, limite, clock, null);
     }
 
     public record Tokens(
@@ -67,6 +78,10 @@ public class ApiAuthService {
                 "UPDATE usuario SET ultimo_acesso=? WHERE id=?",
                 LocalDateTime.now(clock),
                 usuario.getUsuarioId());
+        if (usuario.getTenantId() != null && adminConsole != null) {
+            adminConsole.registrar(usuario.getTenantId(), usuario.getUsuarioId(), "acesso",
+                    "Entrou no app", "Acesso autenticado com sucesso.");
+        }
         UUID familia = UUID.randomUUID();
         Instant expira = clock.instant().plus(VALIDADE_REFRESH);
         jdbc.update(

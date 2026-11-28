@@ -22,7 +22,8 @@ public class NavegacaoModelAdvice {
     public void adicionarPaginaAtiva(HttpServletRequest request, Model model) {
         String caminho = request.getServletPath();
         String pagina = "";
-        if (caminho.equals("/") || caminho.equals("/home")) pagina = "inicio";
+        if (caminho.equals("/admin") || caminho.startsWith("/admin/")) pagina = "admin";
+        else if (caminho.equals("/") || caminho.equals("/home")) pagina = "inicio";
         else if (caminho.startsWith("/calculo-rapido")) pagina = "calculo-rapido";
         else if (caminho.startsWith("/outras-vendas")) pagina = "outras-vendas";
         else if (caminho.startsWith("/custos-loja")) pagina = "custos-loja";

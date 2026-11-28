@@ -107,7 +107,18 @@ public class ApiProblemas {
         MethodArgumentTypeMismatchException.class,
         org.springframework.web.bind.MissingServletRequestParameterException.class
     })
-    ResponseEntity<ProblemDetail> formato(Exception e) {
+    ResponseEntity<ProblemDetail> formato(Exception e, HttpServletRequest request) {
+        if (e instanceof MethodArgumentTypeMismatchException mismatch) {
+            LOG.warn("Parâmetro inválido em {}: {} (tipo esperado: {})",
+                    request.getRequestURI(), mismatch.getName(),
+                    mismatch.getRequiredType() == null ? "desconhecido" : mismatch.getRequiredType().getSimpleName());
+        } else if (e instanceof org.springframework.web.bind.MissingServletRequestParameterException missing) {
+            LOG.warn("Parâmetro obrigatório ausente em {}: {}",
+                    request.getRequestURI(), missing.getParameterName());
+        } else {
+            LOG.warn("JSON inválido em {} ({})",
+                    request.getRequestURI(), e.getClass().getSimpleName());
+        }
         return ResponseEntity.badRequest()
                 .body(
                         problema(
@@ -129,12 +140,19 @@ public class ApiProblemas {
 
     @ExceptionHandler({IllegalArgumentException.class, ConstraintViolationException.class})
     ResponseEntity<ProblemDetail> entrada(Exception e) {
+        String detalhe = e instanceof IllegalArgumentException && e.getMessage() != null
+                ? e.getMessage()
+                : e instanceof ConstraintViolationException violacao
+                    ? violacao.getConstraintViolations().stream()
+                        .map(jakarta.validation.ConstraintViolation::getMessage)
+                        .findFirst().orElse("Confira os dados informados.")
+                    : "Confira os dados informados.";
         return ResponseEntity.unprocessableEntity()
                 .body(
                         problema(
                                 HttpStatus.UNPROCESSABLE_ENTITY,
                                 "entrada_invalida",
-                                "Confira os dados informados."));
+                                detalhe));
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

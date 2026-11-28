@@ -62,7 +62,11 @@ public class ApiBearerFilter extends OncePerRequestFilter {
                         "Altere sua senha antes de continuar.");
                 return;
             }
-            if (usuario.getTenantId() == null && !caminho.startsWith("/api/v1/auth/")) {
+            boolean rotaAdminPermitida = usuario.getPerfil() == br.com.criare3d.models.enums.Perfil.ADMIN
+                    && caminho.startsWith("/api/v1/admin/");
+            if (usuario.getTenantId() == null
+                    && !caminho.startsWith("/api/v1/auth/")
+                    && !rotaAdminPermitida) {
                 ApiRespostaSeguranca.enviar(
                         response,
                         HttpStatus.FORBIDDEN,
