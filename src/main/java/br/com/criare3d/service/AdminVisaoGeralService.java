@@ -29,7 +29,8 @@ public class AdminVisaoGeralService {
 
     public record Dia(LocalDate data, long calculos) {}
     public record VisaoGeral(long clientes, long ativos, long desativados, long acessaramNaSemana,
-            long semUso, long calculos, long calculosNoMes, long novasNoMes, List<Dia> dias, List<ClienteAdminResumo> usoPorCliente,
+            long acessaramSemanaAnterior, long semUso, long calculos, long calculosNoMes, long calculosMesAnterior,
+            long novasNoMes, long novasMesAnterior, List<Dia> dias, List<ClienteAdminResumo> usoPorCliente,
             List<ClienteAdminResumo> atencao, long maximoDia, long maiorUso) {}
     public record Detalhe(ClienteAdminResumo cliente, List<Dia> dias, long calculosNoPeriodo,
             long maximoDia) {}
@@ -59,14 +60,26 @@ public class AdminVisaoGeralService {
         LocalDate inicioMes = hoje.withDayOfMonth(1);
         long calculosNoMes = jdbc.queryForObject("select count(*) from calculo_historico where data_hist >= ? and data_hist < ?",
                 Long.class, inicioMes.atStartOfDay(), hoje.plusDays(1).atStartOfDay());
+        LocalDate inicioMesAnterior = inicioMes.minusMonths(1);
+        LocalDate fimMesAnteriorComparavel = inicioMesAnterior.plusDays(
+                Math.min(hoje.getDayOfMonth(), inicioMesAnterior.lengthOfMonth()));
+        long calculosMesAnterior = jdbc.queryForObject("select count(*) from calculo_historico where data_hist >= ? and data_hist < ?",
+                Long.class, inicioMesAnterior.atStartOfDay(), fimMesAnteriorComparavel.atStartOfDay());
         long novasNoMes = jdbc.queryForObject("select count(*) from admin_evento where tipo = 'cadastro' and criado_em >= ?",
                 Long.class, inicioMes.atStartOfDay());
+        long novasMesAnterior = jdbc.queryForObject("select count(*) from admin_evento where tipo = 'cadastro' and criado_em >= ? and criado_em < ?",
+                Long.class, inicioMesAnterior.atStartOfDay(), fimMesAnteriorComparavel.atStartOfDay());
+        long acessaramSemanaAnterior = jdbc.queryForObject("""
+                select count(distinct tenant_id) from admin_evento
+                where tipo = 'acesso' and criado_em >= ? and criado_em < ? and tenant_id is not null
+                """, Long.class, agora.minusDays(14), agora.minusDays(7));
         var dias = serieGeral(hoje.minusDays(13), hoje.plusDays(1));
         long maximoDia = Math.max(1, dias.stream().mapToLong(Dia::calculos).max().orElse(0));
         long maiorUso = Math.max(1, uso.stream().mapToLong(c -> c.getQuantidadeCalculos() == null
                 ? 0 : c.getQuantidadeCalculos()).max().orElse(0));
-        return new VisaoGeral(todos.size(), ativos, todos.size() - ativos, acessaram, semUso,
-                calculos, calculosNoMes, novasNoMes, dias, uso, atencao, maximoDia, maiorUso);
+        return new VisaoGeral(todos.size(), ativos, todos.size() - ativos, acessaram,
+                acessaramSemanaAnterior, semUso, calculos, calculosNoMes, calculosMesAnterior,
+                novasNoMes, novasMesAnterior, dias, uso, atencao, maximoDia, maiorUso);
     }
 
     public Detalhe detalhe(UUID id) {

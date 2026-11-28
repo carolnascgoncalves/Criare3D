@@ -158,17 +158,6 @@ public interface PedidoOrcamentoRepository extends JpaRepository<PedidoOrcamento
     List<br.com.criare3d.models.PedidoOrcamento> filaProducao(org.springframework.data.domain.Pageable pageable);
 
     @Query("""
-        SELECT AVG(p.total), COUNT(p), SUM(p.total)
-        FROM PedidoOrcamento p
-        WHERE p.arquivado=false AND p.pagoEm>=:inicio AND p.pagoEm<:fim
-          AND p.status IN (br.com.criare3d.models.enums.StatusPedido.APROVADO,
-                           br.com.criare3d.models.enums.StatusPedido.PRONTO,
-                           br.com.criare3d.models.enums.StatusPedido.ENTREGUE)
-        """)
-    Object[] resumoPedidosPagos(@Param("inicio") java.time.LocalDateTime inicio,
-                                @Param("fim") java.time.LocalDateTime fim);
-
-    @Query("""
         SELECT p FROM PedidoOrcamento p
         WHERE p.arquivado=false AND p.status=br.com.criare3d.models.enums.StatusPedido.ENTREGUE
           AND p.entregueEm>=:inicio AND p.entregueEm<:fim AND p.aprovadoEm IS NOT NULL

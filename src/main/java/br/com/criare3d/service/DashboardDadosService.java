@@ -163,7 +163,7 @@ public class DashboardDadosService {
         model.addAttribute("fluxoAguardandoVenda", Math.max(0, fluxoProduzidos - fluxoVendidos));
         var ritmoProducao = historicoRepository.somarProducaoPorDia(
             tenant, inicio, fim).stream()
-            .map(linha -> Map.of("data", linha[0].toString(), "unidades", numero(linha[1])))
+            .map(linha -> Map.<String, Object>of("data", linha[0].toString(), "unidades", numero(linha[1])))
             .toList();
         model.addAttribute("ritmoProducao", ritmoProducao);
         model.addAttribute("periodo", periodo);
@@ -228,14 +228,14 @@ public class DashboardDadosService {
         model.addAttribute("impressorasSemProducao", Math.max(0, totalImpressoras - totaisPorImpressora.size()));
         model.addAttribute("calculosRecentes", historicoRepository.buscarCalculosRecentes(
             org.springframework.data.domain.PageRequest.of(0, 5)));
-        model.addAttribute("widgets", montarWidgets(periodo, hoje, inicio, fim, tenant, lucroVendido,
-            minutosVendidos, vendasPlataformas, composicao, totaisPorImpressora, estoque, ritmoProducao));
+        model.addAttribute("widgets", montarWidgets(periodo, hoje, inicio, fim, tenant, lucroVendido, pagos,
+            produzidos, minutosVendidos, vendasPlataformas, composicao, totaisPorImpressora, estoque, ritmoProducao));
 
         return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(model.asMap()));
     }
 
     private Map<String, Object> montarWidgets(String periodo, LocalDate hoje, LocalDateTime inicio, LocalDateTime fim,
-            UUID tenant, BigDecimal lucro, long minutosVendidos, long vendasPlataformas,
+            UUID tenant, BigDecimal lucro, List<PedidoOrcamento> pagos, long produzidos, long minutosVendidos, long vendasPlataformas,
             List<Map<String, Object>> custos, List<Object[]> horasImpressoras,
             List<Map<String, Object>> estoque, List<Map<String, Object>> ritmo) {
         Map<String, Object> widgets = new LinkedHashMap<>();
@@ -248,14 +248,40 @@ public class DashboardDadosService {
             + (outrasVendas == null ? 0 : outrasVendas.contarVendasNoPeriodo(inicio, fim));
         BigDecimal receita = valor(vendas[1]).add(valor(pedidosPagos[1])).add(outrosVendas == null ? ZERO : valor(outrosVendas.getReceita()));
         BigDecimal lucroTotal = valor(vendas[2]).add(valor(pedidosPagos[2])).add(outrosVendas == null ? ZERO : valor(outrosVendas.getLucro()));
+        BigDecimal margemTotal = receita.signum() == 0 ? ZERO : lucroTotal.multiply(BigDecimal.valueOf(100)).divide(receita, 1, RoundingMode.HALF_UP);
+        widgets.put("resumo-lucro", Map.of("revenue", receita, "cost", receita.subtract(lucroTotal), "margin", margemTotal));
         BigDecimal ticket = qtdVendas == 0 ? ZERO : receita.divide(BigDecimal.valueOf(qtdVendas), 2, RoundingMode.HALF_UP);
         BigDecimal margem = receita.signum() == 0 ? ZERO : lucroTotal.multiply(BigDecimal.valueOf(100)).divide(receita, 1, RoundingMode.HALF_UP);
-        widgets.put("ticket-medio", metric(ticket, "por venda", "R$"));
-        widgets.put("margem-media", metric(margem, "margem no período", "%"));
-        widgets.put("lucro-hora", metric(minutosVendidos == 0 ? ZERO : lucro.multiply(BigDecimal.valueOf(60)).divide(BigDecimal.valueOf(minutosVendidos), 2, RoundingMode.HALF_UP), "por hora de impressão", "R$"));
-        widgets.put("pedidos-abertos", metric(pedidos.countByArquivadoFalseAndStatusIn(List.of(
+        BigDecimal ticketAnterior = null;
+        BigDecimal margemAnterior = null;
+        BigDecimal lucroHoraAnterior = null;
+        if (!periodo.equals("tudo")) {
+            long diasPeriodo = Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(inicio.toLocalDate(), fim.toLocalDate()));
+            LocalDateTime inicioAnterior = inicio.minusDays(diasPeriodo);
+            LocalDateTime fimAnterior = inicio;
+            Object[] vendasAnteriores = historicoRepository.resumoVendasParaWidgets(tenant, inicioAnterior, fimAnterior);
+            if (vendasAnteriores == null) vendasAnteriores = new Object[]{0L, ZERO, ZERO, ZERO};
+            Object[] pedidosAnteriores = pedidos.resumoPedidosPagos(tenant, inicioAnterior, fimAnterior);
+            if (pedidosAnteriores == null) pedidosAnteriores = new Object[]{0L, ZERO, ZERO};
+            var outrasAnteriores = outrasVendas == null ? null : outrasVendas.resumir(inicioAnterior, fimAnterior);
+            long quantidadeAnterior = numero(vendasAnteriores[0]) + numero(pedidosAnteriores[0])
+                + (outrasVendas == null ? 0 : outrasVendas.contarVendasNoPeriodo(inicioAnterior, fimAnterior));
+            BigDecimal receitaAnterior = valor(vendasAnteriores[1]).add(valor(pedidosAnteriores[1]))
+                .add(outrasAnteriores == null ? ZERO : valor(outrasAnteriores.getReceita()));
+            BigDecimal lucroAnterior = valor(vendasAnteriores[2]).add(valor(pedidosAnteriores[2]))
+                .add(outrasAnteriores == null ? ZERO : valor(outrasAnteriores.getLucro()));
+            if (quantidadeAnterior > 0) ticketAnterior = receitaAnterior.divide(BigDecimal.valueOf(quantidadeAnterior), 2, RoundingMode.HALF_UP);
+            if (receitaAnterior.signum() != 0) margemAnterior = lucroAnterior.multiply(BigDecimal.valueOf(100)).divide(receitaAnterior, 1, RoundingMode.HALF_UP);
+            long minutosAnteriores = dashboardService.resumir(tenant, inicioAnterior, fimAnterior).minutosVendidos();
+            if (minutosAnteriores > 0) lucroHoraAnterior = lucroEntre(pagos, inicioAnterior, fimAnterior).multiply(BigDecimal.valueOf(60)).divide(BigDecimal.valueOf(minutosAnteriores), 2, RoundingMode.HALF_UP);
+        }
+        widgets.put("ticket-medio", metric(ticket, "por venda", "R$", ticketAnterior));
+        widgets.put("margem-media", metric(margem, "margem no período", "%", margemAnterior));
+        BigDecimal lucroHora = minutosVendidos == 0 ? ZERO : lucro.multiply(BigDecimal.valueOf(60)).divide(BigDecimal.valueOf(minutosVendidos), 2, RoundingMode.HALF_UP);
+        widgets.put("lucro-hora", metric(lucroHora, "por hora de impressão", "R$", lucroHoraAnterior));
+        widgets.put("pedidos-abertos", metric(BigDecimal.valueOf(pedidos.countByArquivadoFalseAndStatusIn(List.of(
             br.com.criare3d.models.enums.StatusPedido.ENVIADO, br.com.criare3d.models.enums.StatusPedido.APROVADO,
-            br.com.criare3d.models.enums.StatusPedido.PRONTO)), "orçamentos enviados e pedidos em andamento", "n"));
+            br.com.criare3d.models.enums.StatusPedido.PRONTO))), "orçamentos enviados e pedidos em andamento", "n"));
         widgets.put("pecas-estoque", metric(BigDecimal.valueOf(historicoRepository.contarUnidadesEmEstoque()), "peças prontas", "n"));
         var energia = custos.stream().filter(c -> "Energia".equals(c.get("nome"))).findFirst();
         widgets.put("custo-energia", metric(energia.map(c -> valor(c.get("valor"))).orElse(ZERO), "custo de energia produzido", "R$"));
@@ -297,6 +323,15 @@ public class DashboardDadosService {
     private static Map<String, Object> metric(BigDecimal value, String detail, String kind) {
         return Map.of("value", value, "detail", detail, "kind", kind);
     }
+    private static Map<String, Object> metric(BigDecimal value, String detail, String kind, BigDecimal previous) {
+        Map<String, Object> result = new LinkedHashMap<>(metric(value, detail, kind));
+        if (previous != null) {
+            result.put("previous", previous);
+            if (previous.signum() != 0) result.put("change", value.subtract(previous).multiply(BigDecimal.valueOf(100))
+                .divide(previous.abs(), 0, RoundingMode.HALF_UP).intValue());
+        }
+        return result;
+    }
     private static List<Map<String, Object>> rows(List<Object[]> source, int valueIndex, int amountIndex, String kind) {
         return source.stream().map(row -> Map.<String, Object>of(
             "label", Objects.toString(row[0], "Sem nome"),
@@ -322,11 +357,25 @@ public class DashboardDadosService {
         }).toList();
     }
     private static List<Map<String, Object>> monthlyRows(List<Object[]> source) {
-        return source.stream().map(row -> Map.<String, Object>of(
-            "label", String.format(Locale.ROOT, "%02d/%04d", numero(row[1]), numero(row[0])),
-            "value", Objects.toString(row[2], "0"),
-            "amount", valor(row[2])
-        )).toList();
+        List<Map<String, Object>> result = new ArrayList<>();
+        BigDecimal previous = ZERO;
+        for (int i = 0; i < source.size(); i++) {
+            Object[] row = source.get(i);
+            BigDecimal amount = valor(row[3]);
+            int change = i == 0 || previous.signum() == 0 ? 0
+                : amount.subtract(previous).multiply(BigDecimal.valueOf(100))
+                    .divide(previous, 0, RoundingMode.HALF_UP).intValue();
+            result.add(Map.of(
+                "label", String.format(Locale.ROOT, "%02d/%04d", numero(row[1]), numero(row[0])),
+                "value", amount,
+                "amount", amount,
+                "kind", "R$",
+                "detail", numero(row[2]) + " vendas",
+                "change", change
+            ));
+            previous = amount;
+        }
+        return result;
     }
     private static List<Map<String, Object>> orderStatusRows(List<Object[]> source) {
         Map<String, Long> counts = new HashMap<>();

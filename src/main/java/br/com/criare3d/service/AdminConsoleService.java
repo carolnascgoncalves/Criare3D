@@ -20,7 +20,28 @@ import java.util.*;
 public class AdminConsoleService {
     private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard");
     private static final Set<String> ABAS = Set.of("resumo", "vendas", "producao", "estoque", "financeiro");
-    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking");
+    private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "blocos", "linha", "padrao", "destaque", "compacto");
+    /**
+     * Cada bloco declara o TIPO do seu dado e os formatos vêm do tipo (espelha widgetCatalog no app).
+     * Assim, qualquer formato oferecido para um tipo funciona para todos os blocos desse tipo.
+     */
+    private static final Map<String, List<String>> FORMATOS_POR_TIPO_DE_DADO = Map.of(
+            "partes", List.of("pizza", "barra-horizontal", "barra-vertical", "ranking", "blocos"),
+            "ranking", List.of("ranking", "barra-horizontal", "barra-vertical"),
+            "serie", List.of("barra-vertical", "linha"),
+            "etapas", List.of("funil", "barra-horizontal", "barra-vertical"),
+            "indicador", List.of("padrao", "destaque", "compacto"));
+    private static final Map<String, String> TIPO_DE_DADO_DO_BLOCO = Map.ofEntries(
+            Map.entry("plataformas", "partes"), Map.entry("categorias", "partes"), Map.entry("taxas-plataforma", "partes"),
+            Map.entry("consumo-filamento", "partes"), Map.entry("receber-vencimento", "partes"), Map.entry("composicao-custos", "partes"),
+            Map.entry("top-pecas-vendidas", "ranking"), Map.entry("top-pecas-lucrativas", "ranking"), Map.entry("top-clientes", "ranking"),
+            Map.entry("clientes-inativos", "ranking"), Map.entry("utilizacao-impressoras", "ranking"), Map.entry("pecas-paradas", "ranking"),
+            Map.entry("fila-producao", "ranking"), Map.entry("previsao-estoque", "ranking"), Map.entry("filamentos-minimo", "ranking"),
+            Map.entry("lucro-diario", "serie"), Map.entry("vendas-mensais", "serie"),
+            Map.entry("producao-fluxo", "etapas"), Map.entry("funil-orcamentos", "etapas"),
+            Map.entry("ticket-medio", "indicador"), Map.entry("margem-media", "indicador"), Map.entry("lucro-hora", "indicador"),
+            Map.entry("pedidos-abertos", "indicador"), Map.entry("pecas-estoque", "indicador"), Map.entry("custo-energia", "indicador"),
+            Map.entry("prazo-entrega", "indicador"), Map.entry("falhas-desperdicio", "indicador"));
     private static final Set<String> DADOS_DASHBOARD = Set.of("plataformas", "categorias", "producao", "lucro-diario", "estoque-filamentos", "custos-extras");
     private static final Set<String> TIPOS_WIDGET = Set.of("kpis", "lucro-dia", "alertas", "plataformas", "categorias", "custos-extras", "producao-fluxo", "producao-ritmo", "estoque-filamentos", "lucro-diario", "ticket-medio", "margem-media", "lucro-hora", "pedidos-abertos", "pecas-estoque", "custo-energia", "top-pecas-vendidas", "top-pecas-lucrativas", "top-clientes", "clientes-inativos", "vendas-mensais", "taxas-plataforma", "funil-orcamentos", "prazo-entrega", "utilizacao-impressoras", "falhas-desperdicio", "pecas-paradas", "fila-producao", "consumo-filamento", "previsao-estoque", "filamentos-minimo", "embalagens-acabando", "itens-repor", "receber-vencimento", "composicao-custos");
     private final JdbcTemplate jdbc;
@@ -111,18 +132,7 @@ public class AdminConsoleService {
                     if (titulo.length() > 60) throw new IllegalArgumentException("O título do bloco deve ter até 60 caracteres.");
                     String formato = w.formato();
                     if (formato != null && !FORMATOS.contains(formato)) throw new IllegalArgumentException("Formato de visualização inválido.");
-                    Set<String> formatosDoTipo = switch (w.tipo()) {
-                        case "plataformas" -> Set.of("pizza", "barra-horizontal", "barra-vertical");
-                        case "categorias" -> Set.of("barra-horizontal", "barra-vertical");
-                        case "producao-fluxo" -> Set.of("funil", "barra-horizontal", "barra-vertical");
-                        case "lucro-diario" -> Set.of("barra-horizontal", "barra-vertical");
-                        case "top-pecas-vendidas", "top-pecas-lucrativas", "top-clientes", "pecas-paradas" -> Set.of("ranking", "barra-horizontal");
-                        case "vendas-mensais", "consumo-filamento", "taxas-plataforma", "utilizacao-impressoras" -> Set.of("barra-horizontal", "barra-vertical");
-                        case "funil-orcamentos" -> Set.of("funil", "barra-horizontal");
-                        case "previsao-estoque" -> Set.of("barra-horizontal");
-                        case "composicao-custos" -> Set.of("pizza", "barra-horizontal");
-                        default -> Set.of();
-                    };
+                    List<String> formatosDoTipo = FORMATOS_POR_TIPO_DE_DADO.getOrDefault(TIPO_DE_DADO_DO_BLOCO.get(w.tipo()), List.of());
                     if (formato != null && !formatosDoTipo.contains(formato)) throw new IllegalArgumentException("Esse formato não está disponível para o bloco escolhido.");
                     List<String> metricas = w.metricas() == null ? List.of() : w.metricas().stream().filter(Set.of("receber", "vendas", "impressao", "filamento", "ticket-medio", "margem-media", "lucro-hora", "pedidos-abertos", "pecas-estoque", "custo-energia")::contains).distinct().limit(10).toList();
                     if ("kpis".equals(w.tipo()) && metricas.isEmpty()) metricas = List.of("receber", "vendas", "impressao", "filamento");

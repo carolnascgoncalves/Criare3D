@@ -245,7 +245,7 @@ public class ClienteAdminService {
             }
             // Use the logo's dominant hue for a subtle near-white canvas instead
             // of forcing every generated palette onto the same beige background.
-            int fundoRgb = Color.HSBtoRGB(matiz, 0.10f, 0.985f);
+            int fundoRgb = Color.HSBtoRGB(matiz, 0.05f, 0.995f);
             String fundo = String.format(Locale.ROOT, "#%02x%02x%02x",
                     (fundoRgb >> 16) & 255, (fundoRgb >> 8) & 255, fundoRgb & 255);
             String primaria = corComContraste(matiz, 0.62f, 0.38f, fundo, 4.5);
