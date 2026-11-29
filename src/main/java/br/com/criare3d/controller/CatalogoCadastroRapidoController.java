@@ -61,7 +61,11 @@ public class CatalogoCadastroRapidoController {
         var impressora = Impressora.builder().nome(dados.nome().strip())
             .modelo(referencia.map(CatalogoModelosImpressora.Modelo::nome).orElse(dados.modelo().strip()))
             .potenciaWatts(potencia).tempoAquecimentoMinutos(0)
-            .vidaUtilHoras(dados.vidaUtilHoras() == null ? uso.horasAteSubstituicao() : dados.vidaUtilHoras())
+            // Modelo do catálogo: horas e preço de referência vêm dele; a taxa de depreciação por hora é
+            // calculada pelo ImpressoraService (valor ÷ horas) e o cliente pode corrigir depois.
+            .vidaUtilHoras(dados.vidaUtilHoras() != null ? dados.vidaUtilHoras()
+                : referencia.map(CatalogoModelosImpressora.Modelo::vidaUtilHoras).orElse(uso.horasAteSubstituicao()))
+            .valorCompra(referencia.map(CatalogoModelosImpressora.Modelo::precoReferencia).orElse(null))
             .horasMensaisUso(dados.horasMensaisUso() == null ? uso.horasMensais() : dados.horasMensaisUso())
             .horasMensaisManual(Boolean.TRUE.equals(dados.horasMensaisManual())).build();
         var salvo = impressoras.create(impressora);

@@ -34,6 +34,7 @@ public class ImpressoraServiceImp implements ImpressoraService {
     @Override
     public Impressora create(Impressora impressora) {
         impressora.setUsuario(usuarioLogadoService.buscarUsuarioAtual());
+        aplicarDepreciacaoAutomatica(impressora);
         return impressoraRepository.save(impressora);
     }
 
@@ -60,10 +61,24 @@ public class ImpressoraServiceImp implements ImpressoraService {
             existing.setHorasMensaisManual(Boolean.TRUE.equals(patch.getHorasMensaisManual()));
             existing.setTempoAquecimentoMinutos(patch.getTempoAquecimentoMinutos() == null
                 ? 0 : patch.getTempoAquecimentoMinutos());
-            // A taxa direta tem prioridade; preço de compra e horas continuam como fallback legado.
+            // A taxa direta tem prioridade no cálculo. Enquanto o cliente não a digitar, ela acompanha
+            // valor de compra ÷ horas previstas, então editar qualquer um dos dois atualiza o custo.
+            aplicarDepreciacaoAutomatica(existing);
 
             return impressoraRepository.save(existing);
         });
+    }
+
+    private static void aplicarDepreciacaoAutomatica(Impressora impressora) {
+        if (!DepreciacaoAutomatica.deveCalcular(impressora.getDepreciacaoManual(), impressora.getDepreciacaoOrigem()))
+            return;
+        DepreciacaoAutomatica.taxaPorHora(impressora.getValorCompra(), impressora.getVidaUtilHoras())
+            .ifPresent(taxa -> {
+                impressora.setDepreciacaoPorHora(taxa);
+                impressora.setDepreciacaoOrigem(DepreciacaoAutomatica.ORIGEM);
+                impressora.setAnunciosNovos(null);
+                impressora.setAnunciosUsados(null);
+            });
     }
 
     @Override

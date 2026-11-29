@@ -1,121 +1,343 @@
 [
   {
     "nome": "Bambu Lab A1 mini",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 80,
     "potenciasOutrosMateriais": {
       "PETG": 75
     },
     "potenciaMaxima": "150 W",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 3000,
+    "precoReferencia": 2180,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://3dprime.com.br/loja/impressoras-3d/bambu-lab/",
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab A1",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 95,
     "potenciasOutrosMateriais": {
       "ABS": 200,
       "PC": 150
     },
     "potenciaMaxima": "1300 W em 220 V ou 350 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 3000,
+    "precoReferencia": 3000,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://3dprime.com.br/loja/impressoras-3d/bambu-lab/",
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab P1P",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 110,
     "potenciasOutrosMateriais": {
       "ABS": 170,
       "PC": 160
     },
     "potenciaMaxima": "1000 W em 220 V ou 350 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab P1S",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 105,
     "potenciasOutrosMateriais": {
       "ABS": 140,
       "PC": 135
     },
     "potenciaMaxima": "1000 W em 220 V ou 350 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": 4700,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://3dprime.com.br/loja/impressoras-3d/bambu-lab/",
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab X1 Carbon",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 105,
     "potenciasOutrosMateriais": {
       "ABS": 150,
       "PC": 135
     },
     "potenciaMaxima": "1000 W em 220 V ou 350 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": 7700,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://3dprime.com.br/loja/impressoras-3d/bambu-lab/",
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab X1E",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 185,
     "potenciasOutrosMateriais": {
       "ABS": 260,
       "PC": 230
     },
     "potenciaMaxima": "1350 W em 220 V ou 600 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab H2D",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 197,
     "potenciasOutrosMateriais": {
       "PETG": 150,
       "PC": 395
     },
     "potenciaMaxima": "2200 W em 220 V ou 1320 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": 20000,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://3dprime.com.br/loja/impressoras-3d/bambu-lab/",
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab H2S",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 200,
     "potenciasOutrosMateriais": {
       "PETG": 180,
       "PC": 330
     },
     "potenciaMaxima": "1800 W em 220 V ou 1250 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab H2C",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 200,
     "potenciasOutrosMateriais": {
       "PETG": 193,
       "PC": 294
     },
     "potenciaMaxima": "1800 W em 220 V ou 1250 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab A2L",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 145,
     "potenciaMaxima": "1000 W em 220 V ou 1000 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": 5130,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://3dprime.com.br/loja/impressoras-3d/bambu-lab/",
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab P2S",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 200,
     "potenciaMaxima": "1200 W em 220 V ou 1000 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": 6530,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://3dprime.com.br/loja/impressoras-3d/bambu-lab/",
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab X2D",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 250,
     "potenciasOutrosMateriais": {
       "PC": 550
     },
     "potenciaMaxima": "1600 W em 220 V ou 1100 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
   },
   {
     "nome": "Bambu Lab H3C",
+    "marca": "Bambu Lab",
     "potenciaMediaPLA": 240,
     "potenciasOutrosMateriais": {
       "PC": 540
     },
     "potenciaMaxima": "2250 W em 220 V ou 1850 W em 110 V",
+    "potenciaConfianca": "FABRICANTE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
     "fonte": "https://wiki.bambulab.com/en/general/power-consumption"
+  },
+  {
+    "nome": "Creality Ender-3 V3 SE",
+    "marca": "Creality",
+    "potenciaMediaPLA": 120,
+    "potenciaMaxima": "350 W (potência nominal)",
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 3000,
+    "precoReferencia": 1600,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://crealitybrasil.com.br/products/impressora-3d-creality-ender-3-v3-se",
+    "fonte": "https://crealitybrasil.com.br/products/impressora-3d-creality-ender-3-v3-se"
+  },
+  {
+    "nome": "Creality Ender-3 V3 KE",
+    "marca": "Creality",
+    "potenciaMediaPLA": 120,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 3000,
+    "precoReferencia": 2100,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://melhorimpressora3d.com.br/impressora-3d-preco/",
+    "fonte": null
+  },
+  {
+    "nome": "Creality K1C",
+    "marca": "Creality",
+    "potenciaMediaPLA": 150,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": 3050,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://melhorimpressora3d.com.br/impressora-3d-preco/",
+    "fonte": null
+  },
+  {
+    "nome": "Creality K1 Max",
+    "marca": "Creality",
+    "potenciaMediaPLA": 200,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
+  },
+  {
+    "nome": "Elegoo Neptune 4 Pro",
+    "marca": "Elegoo",
+    "potenciaMediaPLA": 150,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 3000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
+  },
+  {
+    "nome": "Elegoo Centauri Carbon",
+    "marca": "Elegoo",
+    "potenciaMediaPLA": 150,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
+  },
+  {
+    "nome": "Anycubic Kobra 3",
+    "marca": "Anycubic",
+    "potenciaMediaPLA": 120,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 3000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
+  },
+  {
+    "nome": "Anycubic Kobra S1",
+    "marca": "Anycubic",
+    "potenciaMediaPLA": 150,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
+  },
+  {
+    "nome": "Anycubic Kobra X",
+    "marca": "Anycubic",
+    "potenciaMediaPLA": 150,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": 3500,
+    "precoReferenciaData": "2026-11",
+    "precoReferenciaFonte": "https://melhorimpressora3d.com.br/impressora-3d-preco/",
+    "fonte": null
+  },
+  {
+    "nome": "Flashforge Adventurer 5M",
+    "marca": "Flashforge",
+    "potenciaMediaPLA": 130,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
+  },
+  {
+    "nome": "Flashforge Adventurer 5M Pro",
+    "marca": "Flashforge",
+    "potenciaMediaPLA": 140,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
+  },
+  {
+    "nome": "Prusa MK4S",
+    "marca": "Prusa",
+    "potenciaMediaPLA": 80,
+    "potenciaConfianca": "MEDIDA_SERIE",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": "https://help.prusa3d.com/en/article/faq-frequently-asked-questions_1932"
+  },
+  {
+    "nome": "Prusa Core One",
+    "marca": "Prusa",
+    "potenciaMediaPLA": 110,
+    "potenciaConfianca": "ESTIMADA",
+    "vidaUtilHoras": 5000,
+    "precoReferencia": null,
+    "precoReferenciaData": null,
+    "precoReferenciaFonte": null,
+    "fonte": null
   }
 ]

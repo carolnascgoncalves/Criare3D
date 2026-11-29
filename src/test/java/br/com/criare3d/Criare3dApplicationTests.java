@@ -111,7 +111,7 @@ class Criare3dApplicationTests {
         var id = historicoComFoto.create(novoCalculoHistorico(usuario), "image/png", original).getId();
 
         assertThat(calculoFotoRepository.findById(id).orElseThrow().getBytes()).containsExactly(original);
-        assertThat(apiCalculos.listar(0, "").itens()).anyMatch(item -> id.equals(item.id()) && item.temFoto());
+        assertThat(apiCalculos.listar(0, "", "").itens()).anyMatch(item -> id.equals(item.id()) && item.temFoto());
         var primeira = apiCalculos.foto(id).getBody();
         assertThat(primeira).isNotNull();
         var miniatura = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
