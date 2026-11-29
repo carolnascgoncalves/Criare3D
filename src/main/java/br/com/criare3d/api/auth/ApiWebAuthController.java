@@ -4,6 +4,7 @@ import br.com.criare3d.api.ApiProblemas;
 import br.com.criare3d.exception.RegraNegocioException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import java.time.*;
@@ -17,15 +18,24 @@ public class ApiWebAuthController {
     private final ApiAuthService auth;
     private final ApiWebOrigins origens;
     private final Clock clock;
-    public ApiWebAuthController(ApiAuthService auth, ApiWebOrigins origens, Clock clock) {
-        this.auth=auth; this.origens=origens; this.clock=clock;
+    private final GoogleIdTokenVerifier google;
+    @Autowired
+    public ApiWebAuthController(ApiAuthService auth, ApiWebOrigins origens, Clock clock, GoogleIdTokenVerifier google) {
+        this.auth=auth; this.origens=origens; this.clock=clock; this.google=google;
     }
+    public ApiWebAuthController(ApiAuthService auth, ApiWebOrigins origens, Clock clock) { this(auth, origens, clock, null); }
     public record SessaoWeb(String accessToken, String tokenType, long expiresIn) {}
 
     @PostMapping("/login")
     public ResponseEntity<SessaoWeb> login(@Valid @RequestBody ApiAuthController.Login dados, HttpServletRequest request) {
         origens.exigirNavegador(request);
         return resposta(auth.login(dados.email(), dados.senha(), request.getRemoteAddr()), request);
+    }
+    @PostMapping("/google")
+    public ResponseEntity<SessaoWeb> loginGoogle(@Valid @RequestBody ApiAuthController.GoogleLogin dados, HttpServletRequest request) {
+        origens.exigirNavegador(request);
+        if (google == null) throw ApiAuthService.invalido();
+        return resposta(auth.loginGoogle(google.verifiedEmail(dados.idToken(), dados.nonce()), request.getRemoteAddr()), request);
     }
     @PostMapping("/refresh")
     public ResponseEntity<SessaoWeb> renovar(@CookieValue(name=COOKIE, required=false) String refresh, HttpServletRequest request) {

@@ -18,7 +18,8 @@ import java.util.*;
 @Service
 @Transactional
 public class AdminConsoleService {
-    private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard");
+    private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard", "dashboard-personalizado");
+    private static final Map<String, Boolean> RECURSOS_PADRAO = Map.of("orcamentos", true, "planejamento", true, "dashboard", true, "dashboard-personalizado", false);
     private static final Set<String> ABAS = Set.of("resumo", "vendas", "producao", "estoque", "financeiro");
     private static final Set<String> WIDGETS_COM_PALETA_FILAMENTO = Set.of("estoque-filamentos", "filamentos-minimo", "previsao-estoque", "consumo-filamento");
     private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "ranking-destaque", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia", "anel", "lista", "barras-saldo");
@@ -46,6 +47,23 @@ public class AdminConsoleService {
             Map.entry("ticket-medio", "indicador"), Map.entry("margem-media", "indicador"), Map.entry("lucro-hora", "indicador"),
             Map.entry("pedidos-abertos", "indicador"), Map.entry("pecas-estoque", "indicador"), Map.entry("custo-energia", "indicador"),
             Map.entry("prazo-entrega", "indicador"), Map.entry("falhas-desperdicio", "indicador"));
+    private static final Map<String, Set<String>> ABAS_POR_WIDGET = Map.ofEntries(
+            Map.entry("kpis", Set.of("resumo")), Map.entry("lucro-dia", Set.of("resumo")), Map.entry("alertas", Set.of("resumo")),
+            Map.entry("plataformas", Set.of("resumo", "vendas")), Map.entry("categorias", Set.of("vendas")), Map.entry("custos-extras", Set.of("financeiro", "vendas")),
+            Map.entry("producao-fluxo", Set.of("producao")), Map.entry("producao-ritmo", Set.of("producao")), Map.entry("estoque-filamentos", Set.of("estoque", "producao")),
+            Map.entry("lucro-diario", Set.of("resumo", "vendas", "financeiro")), Map.entry("ticket-medio", Set.of("resumo")), Map.entry("margem-media", Set.of("resumo")),
+            Map.entry("lucro-hora", Set.of("resumo")), Map.entry("pedidos-abertos", Set.of("resumo")), Map.entry("pecas-estoque", Set.of("resumo", "estoque")),
+            Map.entry("custo-energia", Set.of("resumo", "financeiro")), Map.entry("top-pecas-vendidas", Set.of("vendas")), Map.entry("top-pecas-lucrativas", Set.of("vendas")),
+            Map.entry("top-clientes", Set.of("vendas")), Map.entry("clientes-inativos", Set.of("vendas")), Map.entry("vendas-mensais", Set.of("vendas")),
+            Map.entry("taxas-plataforma", Set.of("vendas", "financeiro")), Map.entry("funil-orcamentos", Set.of("vendas")), Map.entry("prazo-entrega", Set.of("vendas")),
+            Map.entry("utilizacao-impressoras", Set.of("producao")), Map.entry("falhas-desperdicio", Set.of("producao")), Map.entry("pecas-paradas", Set.of("producao")),
+            Map.entry("fila-producao", Set.of("producao")), Map.entry("consumo-filamento", Set.of("producao")), Map.entry("previsao-estoque", Set.of("estoque")),
+            Map.entry("filamentos-minimo", Set.of("estoque")), Map.entry("embalagens-acabando", Set.of("estoque")), Map.entry("itens-repor", Set.of("estoque")),
+            Map.entry("receber-vencimento", Set.of("financeiro")), Map.entry("composicao-custos", Set.of("financeiro")));
+    private static final Map<String, Set<String>> ABAS_POR_DADO_PERSONALIZADO = Map.of(
+            "plataformas", Set.of("resumo", "vendas"), "categorias", Set.of("vendas"), "producao", Set.of("producao"),
+            "lucro-diario", Set.of("resumo", "vendas", "financeiro"), "estoque-filamentos", Set.of("estoque", "producao"),
+            "custos-extras", Set.of("financeiro", "vendas"));
     private static final Set<String> DADOS_DASHBOARD = Set.of("plataformas", "categorias", "producao", "lucro-diario", "estoque-filamentos", "custos-extras");
     private static final Set<String> TIPOS_WIDGET = Set.of("kpis", "lucro-dia", "alertas", "plataformas", "categorias", "custos-extras", "producao-fluxo", "producao-ritmo", "estoque-filamentos", "lucro-diario", "ticket-medio", "margem-media", "lucro-hora", "pedidos-abertos", "pecas-estoque", "custo-energia", "top-pecas-vendidas", "top-pecas-lucrativas", "top-clientes", "clientes-inativos", "vendas-mensais", "taxas-plataforma", "funil-orcamentos", "prazo-entrega", "utilizacao-impressoras", "falhas-desperdicio", "pecas-paradas", "fila-producao", "consumo-filamento", "previsao-estoque", "filamentos-minimo", "embalagens-acabando", "itens-repor", "receber-vencimento", "composicao-custos");
     private final JdbcTemplate jdbc;
@@ -91,7 +109,7 @@ public class AdminConsoleService {
                 """, rs -> rs.next()
                 ? new ConfiguracaoEmpresa(rs.getString(1),
                     valorOu(lerJson(rs.getString(2), new TypeReference<List<String>>() {}), List.of()),
-                    valorOu(lerJson(rs.getString(3), new TypeReference<Map<String, Boolean>>() {}), ConfiguracaoEmpresa.padrao().recursos()),
+                    recursosNormalizados(lerJson(rs.getString(3), new TypeReference<Map<String, Boolean>>() {})),
                     normalizarDashboard(lerJson(rs.getString(4), new TypeReference<Dashboard>() {})))
                 : ConfiguracaoEmpresa.padrao(), tenantId);
     }
@@ -108,9 +126,9 @@ public class AdminConsoleService {
         if (entrada.recursos() != null) entrada.recursos().forEach((k, v) -> {
             if (RECURSOS.contains(k) && v != null) recursos.put(k, v);
         });
-        RECURSOS.forEach(k -> recursos.putIfAbsent(k, true));
+        RECURSOS_PADRAO.forEach(recursos::putIfAbsent);
         List<String> abas = entrada.dashboard() == null || entrada.dashboard().abas() == null
-                ? List.of("resumo", "vendas", "producao")
+                ? List.of("resumo", "vendas", "producao", "estoque", "financeiro")
                 : entrada.dashboard().abas().stream().filter(ABAS::contains).distinct().toList();
         if (abas.isEmpty()) throw new IllegalArgumentException("Mantenha pelo menos uma aba ativa na dashboard.");
         Map<String, String> formatos = new LinkedHashMap<>();
@@ -124,6 +142,8 @@ public class AdminConsoleService {
                         if (p.aba() == null || !ABAS.contains(p.aba()) || p.dados() == null || !DADOS_DASHBOARD.contains(p.dados())
                                 || p.formato() == null || !FORMATOS.contains(p.formato()))
                             throw new IllegalArgumentException("Confira a aba, os dados e o formato de cada visualização personalizada.");
+                        if (!ABAS_POR_DADO_PERSONALIZADO.getOrDefault(p.dados(), Set.of()).contains(p.aba()))
+                            throw new IllegalArgumentException("Essa visualização personalizada não combina com a aba escolhida.");
                         String titulo = p.titulo() == null ? "" : p.titulo().trim();
                         if (titulo.isBlank() || titulo.length() > 60) throw new IllegalArgumentException("O título da visualização deve ter até 60 caracteres.");
                         return new Personalizacao(p.id() == null || p.id().isBlank() ? UUID.randomUUID().toString() : p.id(), p.aba(), titulo, p.dados(), p.formato());
@@ -132,6 +152,8 @@ public class AdminConsoleService {
                 : entrada.dashboard().widgets().stream().filter(Objects::nonNull).limit(30).map(w -> {
                     if (w.aba() == null || !ABAS.contains(w.aba()) || w.tipo() == null || !TIPOS_WIDGET.contains(w.tipo()))
                         throw new IllegalArgumentException("Confira a aba e o bloco da dashboard.");
+                    if (!ABAS_POR_WIDGET.getOrDefault(w.tipo(), Set.of()).contains(w.aba()))
+                        throw new IllegalArgumentException("Esse bloco não pode ficar na aba escolhida.");
                     String paletaFilamento = w.paletaFilamento();
                     if (paletaFilamento != null && (!Set.of("aplicativo", "filamento").contains(paletaFilamento)
                             || !WIDGETS_COM_PALETA_FILAMENTO.contains(w.tipo())))
@@ -173,25 +195,37 @@ public class AdminConsoleService {
         return salva;
     }
 
+    public Dashboard salvarDashboardCliente(UUID tenantId, UUID atorId, Dashboard dashboard) {
+        ConfiguracaoEmpresa atual = configuracao(tenantId);
+        if (!Boolean.TRUE.equals(atual.recursos().get("dashboard-personalizado")))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "A personalização da dashboard não está liberada para esta empresa.");
+        ConfiguracaoEmpresa salva = salvarConfiguracao(tenantId, atorId,
+                new ConfiguracaoEmpresa(atual.notas(), atual.etiquetas(), atual.recursos(), dashboard));
+        return salva.dashboard();
+    }
+
     @Transactional(readOnly = true)
     public List<Aviso> avisosAtivos() {
         return jdbc.query("""
-                SELECT id, titulo, mensagem, inicio_em, fim_em, ativo
+                SELECT id, titulo, mensagem, gravidade, inicio_em, fim_em, ativo
                 FROM admin_aviso WHERE ativo = true AND inicio_em <= ?
                   AND (fim_em IS NULL OR fim_em > ?)
-                ORDER BY criado_em DESC
+                ORDER BY CASE WHEN gravidade = 'urgente' THEN 0 ELSE 1 END, criado_em DESC
                 """, this::aviso, Timestamp.from(clock.instant()), Timestamp.from(clock.instant()));
     }
 
     @Transactional(readOnly = true)
     public List<Aviso> avisosAdmin() {
         return jdbc.query("""
-                SELECT id, titulo, mensagem, inicio_em, fim_em, ativo
+                SELECT id, titulo, mensagem, gravidade, inicio_em, fim_em, ativo
                 FROM admin_aviso ORDER BY criado_em DESC LIMIT 100
                 """, this::aviso);
     }
 
-    public Aviso criarAviso(UUID atorId, String titulo, String mensagem, Instant fim) {
+    public Aviso criarAviso(UUID atorId, String titulo, String mensagem, Instant fim, String gravidade) {
+        if (gravidade == null) gravidade = "aviso";
+        if (!java.util.Set.of("aviso", "urgente").contains(gravidade)) throw new IllegalArgumentException("Gravidade inválida.");
         String t = titulo == null ? "" : titulo.trim();
         String m = mensagem == null ? "" : mensagem.trim();
         if (t.isBlank() || t.length() > 120) throw new IllegalArgumentException("Informe um título de até 120 caracteres.");
@@ -199,12 +233,12 @@ public class AdminConsoleService {
         Instant inicio = clock.instant();
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO admin_aviso (id, titulo, mensagem, ativo, inicio_em, fim_em, criado_por, criado_em)
-                VALUES (?, ?, ?, true, ?, ?, ?, ?)
-                """, id, t, m, Timestamp.from(inicio), fim == null ? null : Timestamp.from(fim), atorId,
+                INSERT INTO admin_aviso (id, titulo, mensagem, gravidade, ativo, inicio_em, fim_em, criado_por, criado_em)
+                VALUES (?, ?, ?, ?, true, ?, ?, ?, ?)
+                """, id, t, m, gravidade, Timestamp.from(inicio), fim == null ? null : Timestamp.from(fim), atorId,
                 Timestamp.from(inicio));
         registrar(null, atorId, "aviso", "Aviso publicado para todas as empresas", t);
-        return new Aviso(id, t, m, inicio, fim, true);
+        return new Aviso(id, t, m, inicio, fim, true, gravidade);
     }
 
     public void desativarAviso(UUID id, UUID atorId) {
@@ -237,7 +271,7 @@ public class AdminConsoleService {
     private Aviso aviso(ResultSet rs, int row) throws SQLException {
         Timestamp inicio = rs.getTimestamp("inicio_em"), fim = rs.getTimestamp("fim_em");
         return new Aviso(rs.getObject("id", UUID.class), rs.getString("titulo"), rs.getString("mensagem"),
-                inicio == null ? null : inicio.toInstant(), fim == null ? null : fim.toInstant(), rs.getBoolean("ativo"));
+                inicio == null ? null : inicio.toInstant(), fim == null ? null : fim.toInstant(), rs.getBoolean("ativo"), rs.getString("gravidade"));
     }
 
     private <T> T lerJson(String value, TypeReference<T> type) {
@@ -258,6 +292,11 @@ public class AdminConsoleService {
         return new Dashboard(dashboard.abas() == null ? padrao.abas() : dashboard.abas(), formatos,
                 dashboard.personalizacoes() == null ? List.of() : dashboard.personalizacoes(), dashboard.widgets());
     }
+    private Map<String, Boolean> recursosNormalizados(Map<String, Boolean> recursos) {
+        Map<String, Boolean> resultado = new LinkedHashMap<>(RECURSOS_PADRAO);
+        if (recursos != null) resultado.putAll(recursos);
+        return resultado;
+    }
     private <T> T valorOu(T value, T fallback) { return value == null ? fallback : value; }
 
     public record Personalizacao(String id, String aba, String titulo, String dados, String formato) {}
@@ -265,13 +304,13 @@ public class AdminConsoleService {
     public record Dashboard(List<String> abas, Map<String, String> formatos, List<Personalizacao> personalizacoes, List<Widget> widgets) {}
     public record ConfiguracaoEmpresa(String notas, List<String> etiquetas, Map<String, Boolean> recursos, Dashboard dashboard) {
         static ConfiguracaoEmpresa padrao() {
-            return new ConfiguracaoEmpresa("", List.of(), Map.of("orcamentos", true, "planejamento", true, "dashboard", true),
-                    new Dashboard(List.of("resumo", "vendas", "producao"), Map.of("plataformas", "pizza", "categorias", "barra-horizontal", "producao", "funil"), List.of(), null));
+            return new ConfiguracaoEmpresa("", List.of(), RECURSOS_PADRAO,
+                    new Dashboard(List.of("resumo", "vendas", "producao", "estoque", "financeiro"), Map.of("plataformas", "pizza", "categorias", "barra-horizontal", "producao", "funil"), List.of(), null));
         }
     }
     public record Evento(UUID id, UUID tenantId, String empresa, UUID atorId, String ator,
                          String tipo, String titulo, String detalhes, Instant criadoEm) {}
-    public record Aviso(UUID id, String titulo, String mensagem, Instant inicio, Instant fim, boolean ativo) {}
+    public record Aviso(UUID id, String titulo, String mensagem, Instant inicio, Instant fim, boolean ativo, String gravidade) {}
     public record EmpresaSuporte(UUID id, String nome, String slug, String email, long calculos,
                                  java.time.LocalDateTime ultimoAcesso) {}
 }

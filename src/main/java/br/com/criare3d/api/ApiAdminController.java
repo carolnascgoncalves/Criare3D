@@ -7,6 +7,7 @@ import br.com.criare3d.security.UsuarioPrincipal;
 import br.com.criare3d.service.AdminConsoleService;
 import br.com.criare3d.service.AdminVisaoGeralService;
 import br.com.criare3d.service.ClienteAdminService;
+import br.com.criare3d.service.SuporteService;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,12 +26,14 @@ public class ApiAdminController {
     private final AdminVisaoGeralService visao;
     private final ClienteAdminService clientes;
     private final AdminConsoleService console;
+    private final SuporteService suporte;
 
     public ApiAdminController(AdminVisaoGeralService visao, ClienteAdminService clientes,
-                              AdminConsoleService console) {
+                              AdminConsoleService console, SuporteService suporte) {
         this.visao = visao;
         this.clientes = clientes;
         this.console = console;
+        this.suporte = suporte;
     }
 
     @GetMapping("/overview")
@@ -184,6 +187,21 @@ public class ApiAdminController {
         return console.atividade(empresaId, tipo, limite);
     }
 
+    @GetMapping("/support")
+    public List<SuporteService.ChamadoAdmin> support(@AuthenticationPrincipal UsuarioPrincipal usuario,
+                                                     @RequestParam(defaultValue = "100") int limite) {
+        exigirAdmin(usuario);
+        return suporte.listar(limite);
+    }
+
+    @GetMapping("/support/{id}/attachment")
+    public SuporteService.Anexo supportAttachment(@AuthenticationPrincipal UsuarioPrincipal usuario, @PathVariable UUID id) {
+        exigirAdmin(usuario);
+        var anexo = suporte.buscarAnexo(id);
+        if (anexo == null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+        return anexo;
+    }
+
     @GetMapping("/announcements")
     public List<AdminConsoleService.Aviso> announcements(@AuthenticationPrincipal UsuarioPrincipal usuario) {
         exigirAdmin(usuario);
@@ -194,7 +212,7 @@ public class ApiAdminController {
     public AdminConsoleService.Aviso createAnnouncement(
             @AuthenticationPrincipal UsuarioPrincipal usuario, @RequestBody NovoAviso aviso) {
         exigirAdmin(usuario);
-        return console.criarAviso(usuario.getUsuarioId(), aviso.titulo(), aviso.mensagem(), aviso.fim());
+        return console.criarAviso(usuario.getUsuarioId(), aviso.titulo(), aviso.mensagem(), aviso.fim(), aviso.gravidade());
     }
 
     @DeleteMapping("/announcements/{id}")
@@ -216,7 +234,7 @@ public class ApiAdminController {
     public record SenhaTemporaria(String email, String senha) {}
     public record StatusEmpresa(boolean ativo) {}
     public record MotivoSuporte(String motivo) {}
-    public record NovoAviso(String titulo, String mensagem, java.time.Instant fim) {}
+    public record NovoAviso(String titulo, String mensagem, java.time.Instant fim, String gravidade) {}
     public record NovaEmpresaJson(@Valid ClienteAdminRequest dados, String logoBase64) {}
     public record EditarEmpresaJson(@Valid ClienteAdminRequest dados) {}
     public record ImagemJson(String base64) {}

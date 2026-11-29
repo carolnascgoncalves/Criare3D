@@ -12,6 +12,7 @@ import jakarta.validation.constraints.*;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -21,17 +22,23 @@ import java.util.UUID;
 public class ApiAuthController {
     private final ApiAuthService auth;
     private final UsuarioService usuarios;
+    private final GoogleIdTokenVerifier google;
 
-    public ApiAuthController(ApiAuthService auth, UsuarioService usuarios) {
+    @Autowired
+    public ApiAuthController(ApiAuthService auth, UsuarioService usuarios, GoogleIdTokenVerifier google) {
         this.auth = auth;
         this.usuarios = usuarios;
+        this.google = google;
     }
+
+    public ApiAuthController(ApiAuthService auth, UsuarioService usuarios) { this(auth, usuarios, null); }
 
     public record Login(
             @NotBlank @Email @Size(max = 150) String email,
             @NotBlank @Size(max = 72) String senha) {}
 
     public record Renovar(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String refreshToken) {}
+    public record GoogleLogin(@NotBlank @Size(max = 8192) String idToken, @NotBlank @Size(max = 128) String nonce) {}
 
     public record Conta(
             UUID id, UUID tenantId, String email, String perfil, boolean trocaSenhaObrigatoria) {}
@@ -40,6 +47,12 @@ public class ApiAuthController {
     public ApiAuthService.Tokens login(
             @Valid @RequestBody Login dados, HttpServletRequest request) {
         return auth.login(dados.email(), dados.senha(), request.getRemoteAddr());
+    }
+
+    @PostMapping("/google")
+    public ApiAuthService.Tokens loginGoogle(@Valid @RequestBody GoogleLogin dados, HttpServletRequest request) {
+        if (google == null) throw ApiAuthService.invalido();
+        return auth.loginGoogle(google.verifiedEmail(dados.idToken(), dados.nonce()), request.getRemoteAddr());
     }
 
     @PostMapping("/refresh")

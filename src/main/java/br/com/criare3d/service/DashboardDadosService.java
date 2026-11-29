@@ -324,7 +324,7 @@ public class DashboardDadosService {
         widgets.put("pecas-paradas", stalledRows(historicoRepository.pecasParadas(org.springframework.data.domain.PageRequest.of(0, 5)), hoje));
         widgets.put("fila-producao", queueRows(pedidos.filaProducao(org.springframework.data.domain.PageRequest.of(0, 6))));
         List<Object[]> consumo = historicoRepository.consumoFilamentoPorCor(inicio, fim);
-        widgets.put("consumo-filamento", rows(consumo, 1, 1, "g"));
+        widgets.put("consumo-filamento", consumoRows(consumo));
         widgets.put("previsao-estoque", forecastRows(montarEstoque(1000), consumo, periodo.equals("tudo") ? 365 : days(periodo)));
         widgets.put("filamentos-minimo", lowStockRows(montarEstoque(1000)));
         List<br.com.criare3d.models.Embalagem> embalagens = embalagemService.fetchAll(org.springframework.data.domain.PageRequest.of(0, 1000)).getContent();
@@ -498,7 +498,8 @@ public class DashboardDadosService {
                 "label", label,
                 "value", estimate,
                 "amount", dailyGrams > 0 ? dailyGrams : 0,
-                "detail", String.format(Locale.ROOT, "%.1f g/dia", dailyGrams)
+                "detail", String.format(Locale.ROOT, "%.1f g/dia", dailyGrams),
+                "cor", Objects.toString(stock.get("cor"), "")
             );
         }).toList();
     }
@@ -510,9 +511,21 @@ public class DashboardDadosService {
                 "label", Objects.toString(stock.get("nome"), "Filamento"),
                 "value", Objects.toString(stock.get("gramas"), "0") + " g",
                 "amount", numero(stock.get("restante")),
-                "detail", "mínimo " + formatNumber(valor(stock.get("minimoGramas"))) + " g"
+                "detail", "mínimo " + formatNumber(valor(stock.get("minimoGramas"))) + " g",
+                "cor", Objects.toString(stock.get("cor"), "")
             ))
             .toList();
+    }
+    private static List<Map<String, Object>> consumoRows(List<Object[]> source) {
+        return source.stream().map(row -> {
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("label", Objects.toString(row[0], "Filamento"));
+            result.put("amount", valor(row[1]));
+            result.put("value", Objects.toString(row[1], "0"));
+            result.put("kind", "g");
+            if (row.length > 2 && row[2] != null) result.put("cor", row[2].toString());
+            return result;
+        }).toList();
     }
     private static List<Map<String, Object>> costRows(List<Map<String, Object>> costs) {
         return costs.stream().map(cost -> Map.<String, Object>of(
@@ -714,12 +727,14 @@ public class DashboardDadosService {
             String codigoCor = filamento.getCodigoCor();
             item.put("cor", codigoCor != null && codigoCor.matches("#[0-9A-Fa-f]{6}")
                 ? codigoCor : "#b18e7b");
+            item.put("capacidadeGramas", pesoRolo);
             item.put("anelCor", restante <= 34 ? "var(--dashboard-estoque-baixo)" : (restante <= 64 ? "var(--dashboard-estoque-medio)" : "var(--dashboard-estoque-ok)"));
             item.put("gramas", estoque);
             item.put("restante", Math.max(0, Math.min(100, restante)));
             BigDecimal minimo = filamento.getEstoqueMinimoGramas();
             if (minimo == null && pesoRolo.signum() > 0) minimo = pesoRolo.multiply(new BigDecimal("0.40"));
             item.put("minimoGramas", minimo == null ? ZERO : minimo);
+            item.put("baixo", minimo != null && minimo.signum() > 0 && estoque.compareTo(minimo) <= 0);
             resultado.add(item);
         }
         return resultado;

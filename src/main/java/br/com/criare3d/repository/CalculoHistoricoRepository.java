@@ -375,10 +375,11 @@ public interface CalculoHistoricoRepository extends JpaRepository<CalculoHistori
     List<Object[]> pecasParadas(org.springframework.data.domain.Pageable pageable);
 
     @Query("""
-        SELECT COALESCE(i.corFilamento,i.nomeFilamento), SUM((i.quantidadeFilamentoGramas+i.purgaGramas)*h.unidades)
-        FROM CalculoHistorico h JOIN h.itensFilamento i
+        SELECT COALESCE(i.corFilamento,i.nomeFilamento), SUM((i.quantidadeFilamentoGramas+i.purgaGramas)*h.unidades),
+               COALESCE(i.codigoCor, f.codigoCor)
+        FROM CalculoHistorico h JOIN h.itensFilamento i LEFT JOIN i.filamento f
         WHERE h.produzido=true AND h.dataProducao>=:inicio AND h.dataProducao<:fim
-        GROUP BY COALESCE(i.corFilamento,i.nomeFilamento)
+        GROUP BY COALESCE(i.corFilamento,i.nomeFilamento), COALESCE(i.codigoCor, f.codigoCor)
         ORDER BY SUM((i.quantidadeFilamentoGramas+i.purgaGramas)*h.unidades) DESC
         """)
     List<Object[]> consumoFilamentoPorCor(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);

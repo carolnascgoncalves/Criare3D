@@ -169,7 +169,7 @@ public class ApiPainelController {
     public record PontoLucro(String data, String valor) {}
     public record PontoProducao(String data, long unidades) {}
     public record VendasPlataforma(String nome, long vendas, String lucro, String cor) {}
-    public record EstoquePainel(String nome, String gramas, int restante, String cor) {}
+    public record EstoquePainel(String nome, String gramas, int restante, String cor, String capacidadeGramas, boolean baixo) {}
     public record VendasCategoria(String nome, long unidades) {}
     public record CustoPainel(String nome, String valor, int percentual) {}
     public record CadastrosPainel(long pecas, long filamentos, long impressoras, long embalagens, long clientes) {}
@@ -197,7 +197,8 @@ public class ApiPainelController {
         var estoque = ((List<?>) dados.get("estoqueFilamentos")).stream().map(row -> {
             var item = (java.util.Map<?, ?>) row;
             return new EstoquePainel((String) item.get("nome"), decimal((BigDecimal) item.get("gramas")),
-                    ((Number) item.get("restante")).intValue(), (String) item.get("cor"));
+                    ((Number) item.get("restante")).intValue(), (String) item.get("cor"),
+                    decimal((BigDecimal) item.get("capacidadeGramas")), Boolean.TRUE.equals(item.get("baixo")));
         }).toList();
         var categorias = ((List<?>) dados.get("vendasCategorias")).stream().map(row -> {
             var item = (java.util.Map<?, ?>) row;

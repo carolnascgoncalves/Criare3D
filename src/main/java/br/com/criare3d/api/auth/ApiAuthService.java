@@ -74,6 +74,24 @@ public class ApiAuthService {
             throw invalido();
         }
         limite.autenticou(email);
+        return iniciarSessao(usuario);
+    }
+
+    @Transactional
+    public Tokens loginGoogle(String email, String ip) {
+        jwt.exigirConfiguracao();
+        long espera = limite.esperaSegundos(email, ip);
+        if (espera > 0) throw new LoginLimitado(espera);
+        var usuario = contas.porEmail(email).orElse(null);
+        if (usuario == null) {
+            limite.falhou(email, ip);
+            throw invalido();
+        }
+        limite.autenticou(email);
+        return iniciarSessao(usuario);
+    }
+
+    private Tokens iniciarSessao(UsuarioPrincipal usuario) {
         jdbc.update(
                 "UPDATE usuario SET ultimo_acesso=? WHERE id=?",
                 LocalDateTime.now(clock),

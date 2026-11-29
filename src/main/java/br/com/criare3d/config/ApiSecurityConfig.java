@@ -35,8 +35,10 @@ public class ApiSecurityConfig {
                         a ->
                                 a.requestMatchers(
                                                 "/api/v1/auth/login",
+                                                "/api/v1/auth/google",
                                                 "/api/v1/auth/refresh",
                                                 "/api/v1/auth/web/login",
+                                                "/api/v1/auth/web/google",
                                                 "/api/v1/auth/web/refresh",
                                                 "/api/v1/auth/web/logout",
                                                 "/v3/api-docs/**",
