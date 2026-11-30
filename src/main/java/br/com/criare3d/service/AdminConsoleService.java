@@ -18,10 +18,10 @@ import java.util.*;
 @Service
 @Transactional
 public class AdminConsoleService {
-    private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard", "dashboard-personalizado");
-    private static final Map<String, Boolean> RECURSOS_PADRAO = Map.of("orcamentos", true, "planejamento", true, "dashboard", true, "dashboard-personalizado", false);
+    private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard", "dashboard-personalizado", "analise-loja");
+    private static final Map<String, Boolean> RECURSOS_PADRAO = Map.of("orcamentos", true, "planejamento", true, "dashboard", true, "dashboard-personalizado", false, "analise-loja", false);
     private static final Set<String> ABAS = Set.of("resumo", "vendas", "producao", "estoque", "financeiro");
-    private static final Set<String> WIDGETS_COM_PALETA_FILAMENTO = Set.of("estoque-filamentos", "filamentos-minimo", "previsao-estoque", "consumo-filamento");
+    private static final Set<String> WIDGETS_COM_PALETA_FILAMENTO = Set.of("plataformas", "taxas-plataforma", "estoque-filamentos", "filamentos-minimo", "previsao-estoque", "consumo-filamento");
     private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "ranking-destaque", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia", "anel", "lista", "barras-saldo");
     /**
      * Cada bloco declara o TIPO do seu dado e os formatos vêm do tipo (espelha widgetCatalog no app).
@@ -32,14 +32,17 @@ public class AdminConsoleService {
             "ranking", List.of("ranking", "ranking-destaque", "barra-horizontal", "barra-vertical"),
             "serie", List.of("barra-vertical", "linha"),
             "etapas", List.of("funil", "barra-horizontal", "barra-vertical"),
+            "custo", List.of("anel", "barra-horizontal"),
+            "lista-clientes", List.of("lista"),
+            "fila", List.of("ranking-destaque"),
             "estoque", List.of("anel", "lista", "barras-saldo"),
             "indicador", List.of("padrao", "destaque", "faixa", "tendencia", "compacto"));
     private static final Map<String, String> TIPO_DE_DADO_DO_BLOCO = Map.ofEntries(
             Map.entry("plataformas", "partes"), Map.entry("categorias", "partes"), Map.entry("taxas-plataforma", "partes"),
             Map.entry("consumo-filamento", "partes"), Map.entry("receber-vencimento", "partes"), Map.entry("composicao-custos", "partes"),
             Map.entry("top-pecas-vendidas", "ranking"), Map.entry("top-pecas-lucrativas", "ranking"), Map.entry("top-clientes", "ranking"),
-            Map.entry("clientes-inativos", "ranking"), Map.entry("utilizacao-impressoras", "ranking"), Map.entry("pecas-paradas", "ranking"),
-            Map.entry("fila-producao", "ranking"), Map.entry("previsao-estoque", "ranking"), Map.entry("filamentos-minimo", "ranking"),
+            Map.entry("clientes-inativos", "lista-clientes"), Map.entry("utilizacao-impressoras", "ranking"), Map.entry("pecas-paradas", "ranking"),
+            Map.entry("custos-extras", "custo"), Map.entry("fila-producao", "fila"), Map.entry("previsao-estoque", "ranking"), Map.entry("filamentos-minimo", "ranking"),
             Map.entry("estoque-filamentos", "estoque"),
             Map.entry("embalagens-acabando", "ranking"), Map.entry("itens-repor", "ranking"),
             Map.entry("lucro-diario", "serie"), Map.entry("vendas-mensais", "serie"),
@@ -160,7 +163,11 @@ public class AdminConsoleService {
                         throw new IllegalArgumentException("Escolha uma paleta válida para esse bloco.");
                     String titulo = w.titulo() == null ? "" : w.titulo().trim();
                     if (titulo.length() > 60) throw new IllegalArgumentException("O título do bloco deve ter até 60 caracteres.");
-                    String formato = w.formato();
+                    String formato = switch (w.tipo()) {
+                        case "fila-producao" -> "ranking-destaque";
+                        case "clientes-inativos" -> "lista";
+                        default -> w.formato();
+                    };
                     if (formato != null && !FORMATOS.contains(formato)) throw new IllegalArgumentException("Formato de visualização inválido.");
                     String tipoDeDado = TIPO_DE_DADO_DO_BLOCO.get(w.tipo());
                     List<String> formatosDoTipo = tipoDeDado == null
@@ -193,6 +200,13 @@ public class AdminConsoleService {
         registrar(tenantId, atorId, "empresa", "Configurações da empresa atualizadas",
                 etiquetas.isEmpty() ? "Notas, recursos e painel" : "Etiquetas: " + String.join(", ", etiquetas));
         return salva;
+    }
+
+    public void exigirRecurso(UUID tenantId, String chave) {
+        if (tenantId == null || !Boolean.TRUE.equals(configuracao(tenantId).recursos().get(chave))) {
+            throw new br.com.criare3d.exception.RegraNegocioException("recurso_indisponivel",
+                    "Recurso indisponível para esta empresa.", org.springframework.http.HttpStatus.FORBIDDEN);
+        }
     }
 
     public Dashboard salvarDashboardCliente(UUID tenantId, UUID atorId, Dashboard dashboard) {

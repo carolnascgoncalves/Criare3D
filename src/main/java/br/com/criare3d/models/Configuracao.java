@@ -24,6 +24,10 @@ public class Configuracao {
     @Column(name = "tenant_id", nullable = false, updatable = false)
     private @Getter UUID tenantId;
 
+    @Column(name = "margem_meta_percentual", precision = 5, scale = 2)
+    @Getter @Setter
+    private BigDecimal margemMetaPercentual;
+
     @NotNull(message = "A porcentagem de markup da configuração é obrigatória")
     @Column(name = "markup_conf", nullable = false, precision = 10, scale = 2)
     private @Getter

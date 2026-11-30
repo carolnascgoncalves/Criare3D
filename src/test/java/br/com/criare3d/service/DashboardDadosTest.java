@@ -18,14 +18,23 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class DashboardDadosTest {
+    private static void configurarRepositorios(DashboardDadosService service, EmbalagemService embalagens) {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "pedidos", mock(br.com.criare3d.repository.PedidoOrcamentoRepository.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "compradores", mock(br.com.criare3d.repository.CompradorRepository.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "falhas", mock(br.com.criare3d.repository.FalhaProducaoRepository.class));
+        when(embalagens.fetchAll(any(org.springframework.data.domain.Pageable.class))).thenReturn(org.springframework.data.domain.Page.empty());
+    }
+
     @Test
     void reaproveitaConsultasSemCompartilharContasOuPeriodos() {
         var historico = mock(CalculoHistoricoRepository.class);
         var resumo = mock(DashboardService.class);
         var usuario = mock(UsuarioLogadoService.class);
         var pecas = mock(PecaService.class);
+        var embalagens = mock(EmbalagemService.class);
         var service = new DashboardDadosService(historico, resumo, usuario, pecas,
-            mock(FilamentoService.class), mock(ImpressoraService.class), mock(EmbalagemService.class));
+            mock(FilamentoService.class), mock(ImpressoraService.class), embalagens);
+        configurarRepositorios(service, embalagens);
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
         when(resumo.resumir(any(), any(), any())).thenReturn(
             new DashboardResumo(0, 0, 0, BigDecimal.ZERO, 0, 0, BigDecimal.ZERO));
@@ -73,7 +82,9 @@ class DashboardDadosTest {
         var hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
         when(historico.somarLucroVendidoPorDia(any(), any())).thenReturn(java.util.Collections.singletonList(new Object[]{hoje.getYear(), hoje.getMonthValue(), hoje.getDayOfMonth(), BigDecimal.ONE}));
         when(outras.lucroPorDia(any(), any())).thenReturn(java.util.Collections.singletonList(new Object[]{hoje.getYear(), hoje.getMonthValue(), hoje.getDayOfMonth(), new BigDecimal("3")}));
-        var service = new DashboardDadosService(historico, base, usuario, mock(PecaService.class), mock(FilamentoService.class), mock(ImpressoraService.class), mock(EmbalagemService.class));
+        var embalagens = mock(EmbalagemService.class);
+        var service = new DashboardDadosService(historico, base, usuario, mock(PecaService.class), mock(FilamentoService.class), mock(ImpressoraService.class), embalagens);
+        configurarRepositorios(service, embalagens);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "outrasVendas", outras);
         var fluxo = mock(CalculoHistoricoRepository.FluxoProducao.class);
         when(fluxo.getCalculadas()).thenReturn(51L);

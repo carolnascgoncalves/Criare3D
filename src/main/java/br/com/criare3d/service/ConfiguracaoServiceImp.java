@@ -57,6 +57,9 @@ public class ConfiguracaoServiceImp implements ConfiguracaoService {
     @Override
     public Optional<Configuracao> update(UUID id, Configuracao configuracao) {
         return fetchById(id).map(atual -> {
+            if (configuracao.getMargemMetaPercentual() != null) {
+                atual.setMargemMetaPercentual(configuracao.getMargemMetaPercentual());
+            }
             if (configuracao.getMarkupPercentual() != null) {
                 atual.setMarkupPercentual(configuracao.getMarkupPercentual());
             }

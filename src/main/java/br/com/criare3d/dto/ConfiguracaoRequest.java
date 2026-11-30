@@ -13,6 +13,11 @@ import java.math.BigDecimal;
 @Setter
 public class ConfiguracaoRequest {
 
+    @DecimalMin("0")
+    @jakarta.validation.constraints.DecimalMax("99.99")
+    @jakarta.validation.constraints.Digits(integer = 2, fraction = 2)
+    private BigDecimal margemMetaPercentual;
+
     @DecimalMin(value = "0.0", message = "O valor não pode ser negativo.")
     private BigDecimal markupPercentual;
 
@@ -82,6 +87,7 @@ public class ConfiguracaoRequest {
     public static ConfiguracaoRequest toDto(Configuracao configuracao) {
         ConfiguracaoRequest dto = new ConfiguracaoRequest();
 
+        dto.setMargemMetaPercentual(numeroSemZerosFinais(configuracao.getMargemMetaPercentual()));
         dto.setMarkupPercentual(numeroSemZerosFinais(configuracao.getMarkupPercentual()));
         dto.setMarkupFixo(Boolean.TRUE.equals(configuracao.getMarkupFixo()));
         dto.setMarkupOpcao1(numeroSemZerosFinais(configuracao.getMarkupOpcao1() != null
@@ -121,6 +127,7 @@ public class ConfiguracaoRequest {
 
     public static Configuracao toEntity(ConfiguracaoRequest request) {
         return Configuracao.builder()
+            .margemMetaPercentual(request.getMargemMetaPercentual())
             .markupPercentual(request.getMarkupPercentual())
             .markupFixo(Boolean.TRUE.equals(request.getMarkupFixo()))
             .markupOpcao1(request.getMarkupOpcao1())
