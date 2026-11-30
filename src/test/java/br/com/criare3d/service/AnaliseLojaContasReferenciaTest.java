@@ -12,6 +12,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AnaliseLojaContasReferenciaTest {
     @Test
+    void metaInviavelComComissaoDoCanalExplicaSemInventarPreco() {
+        var entrada = new CalculoRequest();
+        entrada.setPercentualComissaoPlataforma(new BigDecimal("9"));
+        var condicoes = new PrecoSugeridoService.Condicoes(entrada, true, PlataformaVenda.AMAZON);
+        var conta = new PrecoSugeridoService(new CalculoPlataformaService())
+                .sugerir(new BigDecimal("27.40"), new BigDecimal("95"), condicoes);
+        assertThat(conta.preco()).isNull();
+        assertThat(conta.motivo()).contains("meta");
+    }
+    @Test
     void precoMinimoComTaxaProporcionalAntesDoArredondamentoDoCanal() {
         var custo = new BigDecimal("27.40");
         var parcelaDisponivel = BigDecimal.ONE.subtract(new BigDecimal("0.09")).subtract(new BigDecimal("0.30"));

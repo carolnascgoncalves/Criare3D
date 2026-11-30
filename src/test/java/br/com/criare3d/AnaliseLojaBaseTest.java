@@ -76,6 +76,48 @@ class AnaliseLojaBaseTest {
         }
     }
 
+    @Test
+    void sugestaoDaAmazonAbreSimuladorComAsTarifasDaVenda() {
+        var loja = criarEmpresa();
+        var outra = criarEmpresa();
+        var ontem = LocalDate.now(clock.withZone(ZoneId.of("America/Sao_Paulo"))).minusDays(1);
+        var usuario = new UsuarioPrincipal(Usuario.builder().tenant(loja).perfil(Perfil.USER).build());
+        var outroUsuario = new UsuarioPrincipal(Usuario.builder().tenant(outra).perfil(Perfil.USER).build());
+        for (var empresa : java.util.List.of(loja, outra)) {
+            jdbc.update("insert into admin_empresa_config (tenant_id, recursos) values (?, ?::jsonb)",
+                    empresa.getId(), "{\"analise-loja\":true}");
+        }
+        var lote = UUID.randomUUID();
+        jdbc.update("""
+                insert into calculo_historico (id,tenant_id,nome_peca_hist,nome_fil_hist,preco_rolo_hist,
+                  peso_rolo_fil,qntd_fil_hist,nome_imp_hist,pot_hist,temp_hist,tarifa_hist,custo_fil_hist,
+                  custo_energia_hist,nome_emb_hist,custo_emb_hist,custo_total_hist,markup_hist,preco_sug_hist,
+                  data_hist,plataforma_venda_hist,percentual_comissao_hist,formulario_avancado_hist)
+                values (?,?,'Suporte','PLA',100,1000,100,'Teste',100,60,1,20,5,'Sem',0,25,30,38,?,
+                   'AMAZON',9,true)
+                """, lote,loja.getId(),ontem.atStartOfDay());
+        // O lucro gravado inclui R$ 2,40 de adicionais por unidade além dos R$ 25 do lote.
+        for (int i=0; i<3; i++) {
+            jdbc.update("""
+                    insert into venda_calculo(id,tenant_id,calculo_id,unidades,unidades_canceladas,
+                      preco_unitario,taxas_unitarias,lucro_unitario,valores_reais,data_venda)
+                    values (?,?,?,5,1,38,3.42,7.18,true,?)
+                    """, UUID.randomUUID(),loja.getId(),lote,ontem.atStartOfDay());
+            if (i<2) assertThat(api.consultar(usuario,"7d").sugestoes()).isEmpty();
+        }
+        var itens = api.consultar(usuario,"7d").sugestoes();
+        assertThat(itens).hasSize(1);
+        var item = itens.getFirst();
+        assertThat(item.unidades()).isEqualTo(12);
+        assertThat(item.custo()).isEqualByComparingTo("27.40");
+        assertThat(item.simulado().preco()).isEqualByComparingTo("44.92");
+        assertThat(item.simulado().lucro()).isEqualByComparingTo("13.48");
+        var simulado = api.simular(usuario,"7d",item.chave(),new java.math.BigDecimal("50"));
+        assertThat(simulado.lucro()).isEqualByComparingTo("18.10");
+        assertThat(api.consultar(outroUsuario,"7d").sugestoes()).isEmpty();
+        assertThatThrownBy(() -> api.simular(outroUsuario,"7d",item.chave(),java.math.BigDecimal.TEN))
+                .isInstanceOf(br.com.criare3d.exception.RegraNegocioException.class);
+    }
     private Tenant criarEmpresa() {
         var tenant = new Tenant();
         tenant.setId(UUID.randomUUID());

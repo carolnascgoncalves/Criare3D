@@ -29,8 +29,9 @@ class ApiAnaliseLojaTest {
         var acesso = mock(AdminConsoleService.ConfiguracaoEmpresa.class);
         when(console.configuracao(empresa)).thenReturn(acesso);
         var metricas = mock(MetricasLojaService.class);
+        when(metricas.meta(empresa)).thenReturn(new MetricasLojaService.Meta(java.math.BigDecimal.valueOf(30), true));
         var clock = Clock.fixed(Instant.parse("2026-12-01T01:00:00Z"), ZoneOffset.UTC);
-        var mvc = MockMvcBuilders.standaloneSetup(new ApiAnaliseLojaController(console, metricas, clock))
+        var mvc = MockMvcBuilders.standaloneSetup(new ApiAnaliseLojaController(console, metricas, clock, mock(br.com.criare3d.service.AnalisePrecoService.class)))
                 .setControllerAdvice(new ApiProblemas())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
         var rota = "/api/v1/tenant/analise";
