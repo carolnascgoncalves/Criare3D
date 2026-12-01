@@ -9,7 +9,6 @@
            sum(preco*unidades) AS receita, sum(ganho*unidades) AS lucro,
            sum((preco-taxas-ganho)*unidades) AS custo, bool_and(real) AS reais, bool_or(real) AS algum_real
     FROM amostra
-    WHERE registros>=3 OR ganho<0
     GROUP BY item,origem,canal
 )
 SELECT g.*, h.tipo_anuncio_hist, h.percentual_comissao_hist, h.custo_adicional_plataforma_hist,

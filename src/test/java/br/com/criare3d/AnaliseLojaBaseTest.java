@@ -103,7 +103,10 @@ class AnaliseLojaBaseTest {
                       preco_unitario,taxas_unitarias,lucro_unitario,valores_reais,data_venda)
                     values (?,?,?,5,1,38,3.42,7.18,true,?)
                     """, UUID.randomUUID(),loja.getId(),lote,ontem.atStartOfDay());
-            if (i<2) assertThat(api.consultar(usuario,"7d").sugestoes()).isEmpty();
+            // Com a nova regra, a sugestão aparece já na 1ª venda (margem 18.89% < meta 30%)
+            var sugestoes = api.consultar(usuario,"7d").sugestoes();
+            assertThat(sugestoes).hasSize(1);
+            assertThat(sugestoes.getFirst().vendas()).isEqualTo(i + 1);
         }
         var itens = api.consultar(usuario,"7d").sugestoes();
         assertThat(itens).hasSize(1);
