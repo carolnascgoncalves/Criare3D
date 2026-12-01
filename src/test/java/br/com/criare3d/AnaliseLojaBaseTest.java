@@ -117,7 +117,67 @@ class AnaliseLojaBaseTest {
         assertThat(api.consultar(outroUsuario,"7d").sugestoes()).isEmpty();
         assertThatThrownBy(() -> api.simular(outroUsuario,"7d",item.chave(),java.math.BigDecimal.TEN))
                 .isInstanceOf(br.com.criare3d.exception.RegraNegocioException.class);
+        api.adiar(usuario,item.chave(),"7d");
+        api.adiar(usuario,item.chave(),"7d");
+        api.desfazer(outroUsuario,item.chave());
+        assertThat(api.consultar(usuario,"30d").sugestoes()).isEmpty();
+        api.desfazer(usuario,item.chave());
+        assertThat(api.consultar(usuario,"7d").sugestoes()).hasSize(1);
     }
+    @Autowired br.com.criare3d.service.AnaliseOperacaoService operacoes;
+
+    @Test
+    void lucroPorHoraRateiaMinutosDoLoteEAvaliaSomenteVendasAtivas() {
+        var loja = criarEmpresa();
+        var dia = LocalDate.of(2026,11,20);
+        for (int i = 0; i < 3; i++) {
+            var lote = loteProduzido(loja, "Peça " + i, dia, i == 0 ? 1200 : 600);
+            for (int registro = 0; registro < 3; registro++) {
+                jdbc.update("""
+                        insert into venda_calculo(id,tenant_id,calculo_id,unidades,unidades_canceladas,
+                          preco_unitario,lucro_unitario,valores_reais,data_venda)
+                        values (?,?,?,2,1,30,?,true,?)
+                        """,UUID.randomUUID(),loja.getId(),lote,i == 0 ? 1 : 12,dia.atStartOfDay());
+            }
+        }
+        var horas = operacoes.consultar(loja.getId(),dia,dia).horas();
+        assertThat(horas).singleElement().satisfies(peca -> {
+            assertThat(peca.nome()).isEqualTo("Peça 0");
+            assertThat(peca.registros()).isEqualTo(3);
+            assertThat(peca.horas()).isEqualByComparingTo("6");
+            assertThat(peca.lucroHora()).isEqualByComparingTo("0.5");
+            assertThat(peca.participacao()).isEqualByComparingTo("50");
+        });
+    }
+
+    @Test
+    void estoqueParadoConsideraSomenteSaldoDaLojaProduzidoHaMaisDeTrintaDias() {
+        var loja = criarEmpresa();
+        var hoje = LocalDate.of(2026,11,30);
+        var antigo = loteProduzido(loja,"Antiga",hoje.minusDays(31),600);
+        jdbc.update("update calculo_historico set unidades_vendidas_hist=4 where id=?",antigo);
+        loteProduzido(loja,"Recente",hoje.minusDays(30),600);
+        loteProduzido(criarEmpresa(),"Outra loja",hoje.minusDays(45),600);
+        var estoque = operacoes.consultar(loja.getId(),hoje.minusDays(7),hoje.minusDays(1)).estoque();
+        assertThat(estoque).singleElement().satisfies(peca -> {
+            assertThat(peca.nome()).isEqualTo("Antiga");
+            assertThat(peca.unidades()).isEqualTo(6);
+            assertThat(peca.valor()).isEqualByComparingTo("60");
+        });
+    }
+
+    private UUID loteProduzido(Tenant loja, String nome, LocalDate dia, int minutos) {
+        var id = UUID.randomUUID();
+        jdbc.update("""
+                insert into calculo_historico(id,tenant_id,nome_peca_hist,nome_fil_hist,preco_rolo_hist,
+                  peso_rolo_fil,qntd_fil_hist,nome_imp_hist,pot_hist,temp_hist,tarifa_hist,custo_fil_hist,
+                  custo_energia_hist,nome_emb_hist,custo_emb_hist,custo_total_hist,markup_hist,preco_sug_hist,
+                  data_hist,produzido_hist,data_producao_hist,unidades_hist,minutos_maquina_lote_hist)
+                values(?,?,?,'PLA',100,1000,100,'Teste',100,60,1,8,2,'Sem',0,10,30,13,?,true,?,10,?)
+                """,id,loja.getId(),nome,dia.atStartOfDay(),dia.atStartOfDay(),minutos);
+        return id;
+    }
+
     private Tenant criarEmpresa() {
         var tenant = new Tenant();
         tenant.setId(UUID.randomUUID());

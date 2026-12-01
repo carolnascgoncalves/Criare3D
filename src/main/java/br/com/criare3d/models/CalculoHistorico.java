@@ -377,6 +377,10 @@ public class CalculoHistorico {
     @Setter Usuario usuario;
 
     public String getNomePeca() {
+        return nomePecaParaExibicao(nomePeca);
+    }
+
+    public static String nomePecaParaExibicao(String nomePeca) {
         if (nomePeca == null) return null;
         return org.springframework.web.util.HtmlUtils.htmlUnescape(org.springframework.web.util.HtmlUtils.htmlUnescape(nomePeca));
     }

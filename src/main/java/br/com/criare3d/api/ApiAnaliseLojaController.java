@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import br.com.criare3d.exception.RegraNegocioException;
 
 import br.com.criare3d.service.AnalisePrecoService;
+import br.com.criare3d.service.AnaliseOperacaoService;
 import br.com.criare3d.service.PrecoSugeridoService;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -25,11 +26,14 @@ public class ApiAnaliseLojaController {
     private final MetricasLojaService metricas;
     private final Clock clock;
     private final AnalisePrecoService precos;
+    private final AnaliseOperacaoService operacoes;
 
     public record Periodo(String codigo, LocalDate inicio, LocalDate fim) {}
     public record Base(long registrosDeVenda, long registrosDeVendaAnteriores) {}
+    public record Resumo(String origem, List<String> paragrafos) {}
     public record Resposta(Periodo periodo, OffsetDateTime geradoEm, Base base,
-                           MetricasLojaService.Meta meta, List<AnalisePrecoService.Sugestao> sugestoes) {}
+                           MetricasLojaService.Meta meta, List<AnalisePrecoService.Sugestao> sugestoes,
+                           AnaliseOperacaoService.Operacao operacao, Resumo resumo, List<String> ordem) {}
 
     @GetMapping
     public Resposta consultar(@AuthenticationPrincipal UsuarioPrincipal usuario,
@@ -41,8 +45,82 @@ public class ApiAnaliseLojaController {
         var base = new Base(metricas.contarRegistrosDeVenda(empresa, janela.inicio(), janela.fim()),
                 metricas.contarRegistrosDeVenda(empresa, janela.inicio().minusDays(dias), janela.inicio().minusDays(1)));
         var meta = metricas.meta(empresa);
-        return new Resposta(janela, agora.toOffsetDateTime(), base, meta,
-                precos.consultar(empresa, janela.inicio(), janela.fim(), meta.percentual()));
+        var adiadas = operacoes.adiadas(empresa, agora.toLocalDate());
+        var operacao = operacoes.consultar(empresa, janela.inicio(), janela.fim());
+        var visiveis = new AnaliseOperacaoService.Operacao(operacao.atual(), operacao.anterior(),
+                operacao.horas().stream().filter(s -> !adiadas.contains("horas:" + s.item())).toList(),
+                operacao.estoque().stream().filter(s -> !adiadas.contains("estoque:" + s.item())).toList());
+        var precosVisiveis = precos.consultar(empresa, janela.inicio(), janela.fim(), meta.percentual()).stream()
+                .filter(s -> !adiadas.contains(s.chave())).toList();
+        var prioridades = priorizar(visiveis, precosVisiveis);
+        var resumo = resumir(base, visiveis, prioridades);
+        return new Resposta(janela, agora.toOffsetDateTime(), base, meta, precosVisiveis, visiveis, resumo,
+                prioridades.stream().map(Prioridade::chave).toList());
+    }
+
+    private record Prioridade(String chave, int grupo, BigDecimal peso, String acao) {}
+
+    private List<Prioridade> priorizar(AnaliseOperacaoService.Operacao op, List<AnalisePrecoService.Sugestao> precos) {
+        var lista = new java.util.ArrayList<Prioridade>();
+        for (var p : precos) {
+            var ganho = p.simulado().lucro() == null ? p.lucroAtual().negate() : p.simulado().lucro().subtract(p.lucroAtual());
+            var alta = p.vendas() >= 10 && p.origemValores().equals("reais");
+            var peso = ganho.max(BigDecimal.ZERO).multiply(BigDecimal.valueOf(p.unidades() * (alta ? 1.0 : 0.5)));
+            int grupo = p.lucroAtual().signum() < 0 && p.origemValores().equals("reais") ? 0 : 1;
+            lista.add(new Prioridade(p.chave(), grupo, peso, "Comece por " + p.nome() + ". Abra a sugestão para simular um preço."));
+        }
+        for (var h : op.horas()) {
+            var ganho = h.mediana().subtract(h.lucroHora()).multiply(h.horas());
+            var peso = h.reais() && h.registros() >= 10 ? ganho : ganho.multiply(BigDecimal.valueOf(0.5));
+            lista.add(new Prioridade("horas:" + h.item(), 1, peso, "Confira o tempo de impressão de " + h.nome() + ". Essa peça rende menos por hora de máquina."));
+        }
+        // Capital em estoque é ordenado separadamente das oportunidades de ganho no período.
+        for (var e : op.estoque()) lista.add(new Prioridade("estoque:" + e.item(), 2, e.valor(),
+                "Veja se vale divulgar " + e.nome() + " antes de imprimir mais unidades."));
+        lista.sort(java.util.Comparator.comparingInt(Prioridade::grupo)
+                .thenComparing(Prioridade::peso, java.util.Comparator.reverseOrder()).thenComparing(Prioridade::chave));
+        return lista;
+    }
+
+    private Resumo resumir(Base base, AnaliseOperacaoService.Operacao op, List<Prioridade> itens) {
+        var atual = op.atual();
+        var moeda = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("pt-BR"));
+        var texto = new java.util.ArrayList<String>();
+        if (base.registrosDeVenda() == 0) texto.add("Nenhuma venda no período. Registre as vendas para acompanhar o lucro da loja.");
+        else if (atual.lucro() == null) texto.add("As vendas do período ainda precisam de informações de custo para calcular o lucro.");
+        else {
+            String descricao = atual.registrosReais() < atual.registros() ? "O lucro estimado" : "O lucro";
+            texto.add(descricao + " das vendas com custo conhecido foi de " + moeda.format(atual.lucro()) + ". A conta inclui "
+                    + atual.registros() + " de " + base.registrosDeVenda() + " registros de venda.");
+        }
+        if (atual != null && atual.lucro() != null && op.anterior() != null && op.anterior().lucro() != null) {
+            var diferenca = atual.lucro().subtract(op.anterior().lucro());
+            if (diferenca.signum() != 0) texto.add("Nas vendas com custo conhecido, o lucro ficou " + moeda.format(diferenca.abs())
+                    + (diferenca.signum() > 0 ? " acima" : " abaixo") + " do período anterior.");
+        }
+        if (!itens.isEmpty()) texto.add(itens.getFirst().acao());
+        return new Resumo("texto-modelo", texto);
+    }
+
+    @PostMapping("/{chave}/adiar")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void adiar(@AuthenticationPrincipal UsuarioPrincipal usuario, @PathVariable String chave,
+                      @RequestParam(defaultValue = "30d") String periodo) {
+        var empresa = empresaAutorizada(usuario);
+        var hoje = LocalDate.now(clock.withZone(ZoneId.of("America/Sao_Paulo")));
+        if (operacoes.adiadas(empresa, hoje).contains(chave)) return;
+        var analise = consultar(usuario, periodo);
+        boolean existe = analise.sugestoes().stream().anyMatch(s -> s.chave().equals(chave))
+                || analise.operacao().horas().stream().anyMatch(s -> chave.equals("horas:" + s.item()))
+                || analise.operacao().estoque().stream().anyMatch(s -> chave.equals("estoque:" + s.item()));
+        if (!existe) throw new RegraNegocioException("sugestao_indisponivel", "Sugestão indisponível.", HttpStatus.NOT_FOUND);
+        operacoes.adiar(empresa,chave,hoje.plusDays(30));
+    }
+
+    @DeleteMapping("/{chave}/adiar")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void desfazer(@AuthenticationPrincipal UsuarioPrincipal usuario, @PathVariable String chave) {
+        operacoes.desfazer(empresaAutorizada(usuario),chave);
     }
 
     @GetMapping("/simulacao")

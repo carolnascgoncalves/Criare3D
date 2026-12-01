@@ -21,7 +21,8 @@ public class AnalisePrecoService {
     public AnalisePrecoService(NamedParameterJdbcTemplate jdbc, PrecoSugeridoService precos) throws IOException {
         this.jdbc = jdbc;
         this.precos = precos;
-        this.consulta = new ClassPathResource("analise-preco.sql").getContentAsString(StandardCharsets.UTF_8);
+        this.consulta = new ClassPathResource("analise-vendas.sql").getContentAsString(StandardCharsets.UTF_8)
+                + new ClassPathResource("analise-preco.sql").getContentAsString(StandardCharsets.UTF_8);
     }
 
     public record Sugestao(String chave, UUID item, String nome, PlataformaVenda canal, long vendas, long unidades,
@@ -37,7 +38,9 @@ public class AnalisePrecoService {
             var canal = PlataformaVenda.valueOf(r.getString("canal"));
             var item = r.getObject("item", UUID.class);
             var chave = r.getString("origem") + ":" + item + ":" + canal;
-            return new Sugestao(chave, item, r.getString("nome"), canal, r.getLong("vendas"), unidades.longValueExact(),
+            String nome = r.getString("nome");
+            if ("peca".equals(r.getString("origem"))) nome = br.com.criare3d.models.CalculoHistorico.nomePecaParaExibicao(nome);
+            return new Sugestao(chave, item, nome, canal, r.getLong("vendas"), unidades.longValueExact(),
                     r.getBoolean("reais") ? "reais" : r.getBoolean("algum_real") ? "mistos" : "estimados",
                     media(receita, unidades), media(lucro, unidades),
                     receita.signum()==0 ? null : lucro.movePointRight(2).divide(receita,2,RoundingMode.HALF_UP),
