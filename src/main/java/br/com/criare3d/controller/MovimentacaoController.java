@@ -3,6 +3,8 @@ package br.com.criare3d.controller;
 import br.com.criare3d.dto.FiltroMovimentacao;
 import br.com.criare3d.models.Movimentacao;
 import br.com.criare3d.models.enums.TipoMovimentacao;
+import br.com.criare3d.security.UsuarioPrincipal;
+import br.com.criare3d.service.AdminConsoleService;
 import br.com.criare3d.service.MovimentacaoService;
 import br.com.criare3d.util.FormatoQuantidade;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +14,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,6 +38,8 @@ public class MovimentacaoController {
     private MovimentacaoService movimentos;
     @Autowired
     private Clock clock;
+    @Autowired
+    private AdminConsoleService adminConsole;
 
     public static class GrupoDia {
         private final String titulo;
@@ -90,12 +95,19 @@ public class MovimentacaoController {
 
     @GetMapping("/movimentacoes")
     public ModelAndView listar(
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
-        @RequestParam(defaultValue = "") String tipo, @RequestParam(defaultValue = "") String direcao,
-        @RequestParam(defaultValue = "") String busca, @RequestParam(required = false) UUID filamento,
-        @RequestParam(defaultValue = "false") boolean saldo, @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "false") boolean tudo) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
+            @RequestParam(defaultValue = "") String tipo, @RequestParam(defaultValue = "") String direcao,
+            @RequestParam(defaultValue = "") String busca, @RequestParam(required = false) UUID filamento,
+            @RequestParam(defaultValue = "false") boolean saldo, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "false") boolean tudo,
+            @AuthenticationPrincipal UsuarioPrincipal usuario) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "movimentacoes")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Movimentações não disponível para esta empresa."
+            );
+        }
         var hoje = LocalDate.now(clock);
         var filtro = filtro(inicio, fim, tipo, direcao, busca, filamento, saldo, tudo);
         var extrato = movimentos.extrato(filtro,
@@ -153,12 +165,20 @@ public class MovimentacaoController {
     @GetMapping(value = "/movimentacoes/exportar.csv", produces = "text/csv")
     @ResponseBody
     public ResponseEntity<byte[]> exportar(
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
-        @RequestParam(defaultValue = "") String tipo, @RequestParam(defaultValue = "") String direcao,
-        @RequestParam(defaultValue = "") String busca, @RequestParam(required = false) UUID filamento,
-        @RequestParam(defaultValue = "false") boolean saldo, @RequestParam(defaultValue = "false") boolean tudo) {
-        var exportacao = movimentos.exportar(filtro(inicio, fim, tipo, direcao, busca, filamento, saldo, tudo));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
+            @RequestParam(defaultValue = "") String tipo, @RequestParam(defaultValue = "") String direcao,
+            @RequestParam(defaultValue = "") String busca, @RequestParam(required = false) UUID filamento,
+            @RequestParam(defaultValue = "false") boolean saldo, @RequestParam(defaultValue = "false") boolean tudo,
+            @AuthenticationPrincipal UsuarioPrincipal usuario) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "movimentacoes")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Movimentações não disponível para esta empresa."
+            );
+        }
+        var filtro = filtro(inicio, fim, tipo, direcao, busca, filamento, saldo, tudo);
+        var exportacao = movimentos.exportar(filtro);
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"extrato-movimentacoes.csv\"")
             .header("X-Exportacao-Limitada", Boolean.toString(exportacao.limitada()))

@@ -1,10 +1,13 @@
 package br.com.criare3d.controller;
 
+import br.com.criare3d.security.UsuarioPrincipal;
+import br.com.criare3d.service.AdminConsoleService;
 import br.com.criare3d.repository.PlanejamentoProducaoRepository;
 import br.com.criare3d.service.PlanejamentoProducaoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,9 +27,18 @@ public class PlanejamentoProducaoController {
     private PlanejamentoProducaoService service;
     @Autowired
     private br.com.criare3d.repository.ItemPedidoRepository itensPedido;
+    @Autowired
+    private AdminConsoleService adminConsole;
 
     @GetMapping("/simulacao/planejamentos")
-    public ModelAndView listar(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "false") boolean concluidos) {
+    public ModelAndView listar(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "false") boolean concluidos,
+                               @AuthenticationPrincipal UsuarioPrincipal usuario) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "planejamento")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Planejamento não disponível para esta empresa."
+            );
+        }
         var pagina = concluidos ? planos.findByCanceladoFalseAndConcluidoTrueOrderByInicioDesc(PageRequest.of(Math.max(0, page), 20)) : planos.findByCanceladoFalseAndConcluidoFalseOrderByInicioAsc(PageRequest.of(Math.max(0, page), 20));
         var pedidos = new java.util.HashMap<UUID, UUID>();
         if (!pagina.isEmpty())
@@ -38,7 +50,14 @@ public class PlanejamentoProducaoController {
     @PostMapping("/simulacao/planejamentos")
     public String salvar(@RequestParam UUID calculoId, @RequestParam int unidades, @RequestParam int capacidade,
                          @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime inicio,
-                         @RequestParam(defaultValue = "10") int intervalo, @RequestParam(defaultValue = "10") int folga, RedirectAttributes flash) {
+                         @RequestParam(defaultValue = "10") int intervalo, @RequestParam(defaultValue = "10") int folga, RedirectAttributes flash,
+                         @AuthenticationPrincipal UsuarioPrincipal usuario) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "planejamento")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Planejamento não disponível para esta empresa."
+            );
+        }
         try {
             service.salvar(calculoId, unidades, capacidade, inicio, intervalo, folga);
             flash.addFlashAttribute("mensagemSucesso", "Planejamento salvo. O início considera os trabalhos anteriores da mesma impressora.");
@@ -50,7 +69,13 @@ public class PlanejamentoProducaoController {
     }
 
     @PostMapping("/simulacao/planejamentos/{id}/cancelar")
-    public String cancelar(@PathVariable UUID id, RedirectAttributes flash) {
+    public String cancelar(@PathVariable UUID id, @AuthenticationPrincipal UsuarioPrincipal usuario, RedirectAttributes flash) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "planejamento")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Planejamento não disponível para esta empresa."
+            );
+        }
         try {
             service.cancelar(id);
             flash.addFlashAttribute("mensagemSucesso", "Planejamento cancelado. Os demais horários foram preservados.");

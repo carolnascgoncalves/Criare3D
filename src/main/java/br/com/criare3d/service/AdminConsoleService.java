@@ -209,6 +209,11 @@ public class AdminConsoleService {
         }
     }
 
+    public boolean temRecurso(UUID tenantId, String chave) {
+        if (tenantId == null) return false;
+        return Boolean.TRUE.equals(configuracao(tenantId).recursos().get(chave));
+    }
+
     public Dashboard salvarDashboardCliente(UUID tenantId, UUID atorId, Dashboard dashboard) {
         ConfiguracaoEmpresa atual = configuracao(tenantId);
         if (!Boolean.TRUE.equals(atual.recursos().get("dashboard-personalizado")))

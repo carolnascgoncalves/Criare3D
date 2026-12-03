@@ -1,6 +1,7 @@
 package br.com.criare3d.controller;
 
 import br.com.criare3d.dto.HistoricoListaResponse;
+import br.com.criare3d.security.UsuarioPrincipal;
 import br.com.criare3d.service.*;
 import br.com.criare3d.util.HistoricoFiltros;
 import br.com.criare3d.util.OrdenacaoPaginada;
@@ -9,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,14 +32,17 @@ public class VendasEstoqueController {
     private final IndicadoresService indicadoresService;
     private final VendaService vendaService;
     private final br.com.criare3d.repository.ItemPedidoRepository reservas;
+    private final AdminConsoleService adminConsole;
 
     public VendasEstoqueController(CatalogoBuscaService catalogoBuscaService,
-                                   AcaoEmLoteService acaoEmLoteService, IndicadoresService indicadoresService, VendaService vendaService, br.com.criare3d.repository.ItemPedidoRepository reservas) {
+                                   AcaoEmLoteService acaoEmLoteService, IndicadoresService indicadoresService, VendaService vendaService, br.com.criare3d.repository.ItemPedidoRepository reservas,
+                                   AdminConsoleService adminConsole) {
         this.catalogoBuscaService = catalogoBuscaService;
         this.acaoEmLoteService = acaoEmLoteService;
         this.indicadoresService = indicadoresService;
         this.vendaService = vendaService;
         this.reservas = reservas;
+        this.adminConsole = adminConsole;
     }
 
     @GetMapping("/vendas-estoque")
@@ -45,7 +50,14 @@ public class VendasEstoqueController {
                                @RequestParam(defaultValue = "") String aba,
                                @RequestParam(defaultValue = "") String erro,
                                @RequestParam(defaultValue = "") String sucesso,
-                               @PageableDefault(size = 6) Pageable pageable) {
+                               @PageableDefault(size = 6) Pageable pageable,
+                               @AuthenticationPrincipal UsuarioPrincipal usuario) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "vendas")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Vendas e estoque não disponível para esta empresa."
+            );
+        }
         aba = normalizarAba(aba);
         Pageable recentes = PageRequest.of(0, 6,
             Sort.by(Sort.Order.desc("dataCalculo"), Sort.Order.asc("id")));

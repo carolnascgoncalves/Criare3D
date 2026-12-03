@@ -3,6 +3,8 @@ package br.com.criare3d.controller;
 import br.com.criare3d.models.CustoLoja;
 import br.com.criare3d.repository.CustoLojaRepository;
 import br.com.criare3d.repository.RateioCustoHistoricoRepository;
+import br.com.criare3d.security.UsuarioPrincipal;
+import br.com.criare3d.service.AdminConsoleService;
 import br.com.criare3d.service.RateioCustos;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -10,6 +12,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.BindingResult;
@@ -31,6 +34,8 @@ public class CustoLojaController {
     private RateioCustoHistoricoRepository rateios;
     @Autowired
     private Clock clock;
+    @Autowired
+    private AdminConsoleService adminConsole;
 
     @Getter
     @Setter
@@ -79,7 +84,13 @@ public class CustoLojaController {
 
     @GetMapping("/custos-loja")
     @Transactional(readOnly = true)
-    public ModelAndView abrir() {
+    public ModelAndView abrir(@AuthenticationPrincipal UsuarioPrincipal usuario) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "custos-extras")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Custos extras não disponível para esta empresa."
+            );
+        }
         var form = new Formulario();
         form.setInicio(LocalDate.now(clock));
         return pagina(form);
@@ -111,16 +122,16 @@ public class CustoLojaController {
 
     @PostMapping("/custos-loja/{id}/estado")
     public String estado(@PathVariable UUID id, @RequestParam boolean ativo, RedirectAttributes flash) {
-        var c = custos.findById(id).orElseThrow(() -> new IllegalArgumentException("Custo nÃ£o encontrado."));
+        var c = custos.findById(id).orElseThrow(() -> new IllegalArgumentException("Custo não encontrado."));
         c.setAtivo(ativo);
-        flash.addFlashAttribute("mensagemSucesso", ativo ? "AplicaÃ§Ã£o ativada para novos cÃ¡lculos." : "AplicaÃ§Ã£o pausada. Os cÃ¡lculos anteriores foram preservados.");
+        flash.addFlashAttribute("mensagemSucesso", ativo ? "Aplicação ativada para novos cálculos." : "Aplicação pausada. Os cálculos anteriores foram preservados.");
         return "redirect:/custos-loja";
     }
 
     @GetMapping("/custos-loja/{id}")
     @Transactional(readOnly = true)
     public ModelAndView detalhes(@PathVariable UUID id, @RequestParam(defaultValue = "0") int page) {
-        var c = custos.findById(id).orElseThrow(() -> new IllegalArgumentException("Custo nÃ£o encontrado."));
+        var c = custos.findById(id).orElseThrow(() -> new IllegalArgumentException("Custo não encontrado."));
         var recuperado = rateios.recuperado(id);
         var itens = rateios.listarPecas(id, PageRequest.of(Math.max(0, page), 20));
         return new ModelAndView("custos-loja/detalhes").addObject("custo", c).addObject("recuperado", recuperado)
