@@ -227,7 +227,11 @@ public class OperacaoPedidoService {
     }
 
     private void bloquearLotes(PedidoOrcamento p) {
-        p.getItens().stream().flatMap(i -> java.util.stream.Stream.of(i.getLoteEstoque(), i.getLoteProducao())).filter(Objects::nonNull).map(CalculoHistorico::getId).distinct().sorted()
+        p.getItens().stream()
+            .filter(i -> i.getLoteProducao() != null)
+            .map(i -> i.getLoteProducao().getId())
+            .distinct()
+            .sorted()
             .forEach(id -> historicos.bloquearPorId(id).orElseThrow(() -> new IllegalArgumentException("Lote não encontrado.")));
     }
 

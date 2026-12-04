@@ -66,7 +66,8 @@ class ApiAnaliseLojaTest {
         var operacoes = mock(AnaliseOperacaoService.class);
         when(operacoes.consultar(eq(empresa), any(), any())).thenReturn(
                 new AnaliseOperacaoService.Operacao(new AnaliseOperacaoService.Indicadores(null,null,null,0,0),null,List.of(),List.of()));
-        var mvc = MockMvcBuilders.standaloneSetup(new ApiAnaliseLojaController(console, metricas, clock, mock(AnalisePrecoService.class), operacoes))
+        var precos = mock(AnalisePrecoService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ApiAnaliseLojaController(console, metricas, clock, precos, operacoes))
                 .setControllerAdvice(new ApiProblemas())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
         var rota = "/api/v1/tenant/analise";
@@ -86,6 +87,12 @@ class ApiAnaliseLojaTest {
                     .andExpect(jsonPath("$.sugestoes").isEmpty());
             verify(metricas).contarRegistrosDeVenda(empresa, LocalDate.parse("2026-10-31"), LocalDate.parse("2026-11-29"));
             verify(metricas).contarRegistrosDeVenda(empresa, LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-30"));
+            var inicio = LocalDate.parse("2026-10-31");
+            var hoje = LocalDate.parse("2026-11-30");
+            verify(precos).consultar(empresa, inicio, hoje, BigDecimal.valueOf(30));
+            mvc.perform(get(rota + "/simulacao").param("periodo", "30d").param("chave", "teste").param("preco", "10"))
+                    .andExpect(status().isNotFound());
+            verify(precos).simular(empresa, inicio, hoje, BigDecimal.valueOf(30), "teste", BigDecimal.TEN);
         } finally {
             SecurityContextHolder.clearContext();
         }

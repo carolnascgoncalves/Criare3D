@@ -50,7 +50,7 @@ public class ApiAnaliseLojaController {
         var visiveis = new AnaliseOperacaoService.Operacao(operacao.atual(), operacao.anterior(),
                 operacao.horas().stream().filter(s -> !adiadas.contains("horas:" + s.item())).toList(),
                 operacao.estoque().stream().filter(s -> !adiadas.contains("estoque:" + s.item())).toList());
-        var precosVisiveis = precos.consultar(empresa, janela.inicio(), janela.fim(), meta.percentual()).stream()
+        var precosVisiveis = precos.consultar(empresa, janela.inicio(), agora.toLocalDate(), meta.percentual()).stream()
                 .filter(s -> !adiadas.contains(s.chave())).toList();
         var prioridades = priorizar(visiveis, precosVisiveis);
         var resumo = resumir(base, visiveis, prioridades);
@@ -86,7 +86,7 @@ public class ApiAnaliseLojaController {
         var atual = op.atual();
         var moeda = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("pt-BR"));
         var texto = new java.util.ArrayList<String>();
-        if (base.registrosDeVenda() == 0) texto.add("Nenhuma venda no período. Registre as vendas para acompanhar o lucro da loja.");
+        if (base.registrosDeVenda() == 0) texto.add("Nenhuma venda nos dias completos do período.");
         else if (atual.lucro() == null) texto.add("As vendas do período ainda precisam de informações de custo para calcular o lucro.");
         else {
             String descricao = atual.registrosReais() < atual.registros() ? "O lucro estimado" : "O lucro";
@@ -130,8 +130,9 @@ public class ApiAnaliseLojaController {
         if (preco.signum() <= 0 || preco.scale() > 2 || preco.compareTo(BigDecimal.valueOf(99999999)) > 0) {
             throw new RegraNegocioException("preco_invalido", "Informe um preço positivo com até duas casas decimais.", HttpStatus.BAD_REQUEST);
         }
-        var janela = janela(periodo, LocalDate.now(clock.withZone(ZoneId.of("America/Sao_Paulo"))));
-        return precos.simular(empresa, janela.inicio(), janela.fim(), metricas.meta(empresa).percentual(), chave, preco)
+        var hoje = LocalDate.now(clock.withZone(ZoneId.of("America/Sao_Paulo")));
+        var janela = janela(periodo, hoje);
+        return precos.simular(empresa, janela.inicio(), hoje, metricas.meta(empresa).percentual(), chave, preco)
                 .orElseThrow(() -> new RegraNegocioException("sugestao_indisponivel", "A sugestão já não está disponível neste período.", HttpStatus.NOT_FOUND));
     }
 
