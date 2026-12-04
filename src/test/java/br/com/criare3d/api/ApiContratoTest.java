@@ -175,7 +175,7 @@ class ApiContratoTest {
         var entregue=new PedidoOrcamento();
         entregue.setStatus(br.com.criare3d.models.enums.StatusPedido.ENTREGUE);
         entregue.setPagoEm(LocalDateTime.now());
-        when(pedidos.listar("",0,false,null)).thenReturn(new PageImpl<>(List.of(pronto)));
+        when(pedidos.listar("",0,false,false,null)).thenReturn(new PageImpl<>(List.of(pronto)));
         when(pedidosMobile.findByArquivadoFalseAndStatusIn(any())).thenReturn(List.of(pronto,entregue));
         mvc.perform(get("/api/v1/orcamentos").header("Authorization","Bearer "+token))
            .andExpect(status().isOk()).andExpect(jsonPath("$.receber").value(51))
@@ -186,12 +186,12 @@ class ApiContratoTest {
     void listaOrcamentosAceitaVariosStatus() throws Exception {
         var status = List.of(br.com.criare3d.models.enums.StatusPedido.RASCUNHO,
             br.com.criare3d.models.enums.StatusPedido.APROVADO);
-        when(pedidos.listarComStatus("",0,false,status)).thenReturn(Page.empty());
+        when(pedidos.listarComStatus("",0,false,false,status)).thenReturn(Page.empty());
         when(pedidosMobile.findByArquivadoFalseAndStatusIn(any())).thenReturn(List.of());
-        mvc.perform(get("/api/v1/orcamentos").param("status","RASCUNHO,APROVADO")
+        mvc.perform(get("/api/v1/orcamentos").param("status","RASCUNHO","APROVADO")
                 .header("Authorization","Bearer "+token))
             .andExpect(status().isOk());
-        verify(pedidos).listarComStatus("",0,false,status);
+        verify(pedidos).listarComStatus("",0,false,false,status);
     }
 
     @Test

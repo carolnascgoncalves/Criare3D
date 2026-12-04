@@ -156,6 +156,15 @@ public class ConfiguracaoServiceImp implements ConfiguracaoService {
         });
     }
 
+    @Override
+    public void salvarOrdemPagamento(br.com.criare3d.models.enums.OrdemPagamentoPedido ordem) {
+        var id = buscarOuCriarConfiguracao().getId();
+        var configuracao = configuracaoRepository.findById(id).orElseThrow();
+        configuracao.setOrdemPagamentoPedido(ordem);
+        configuracao.setPagamentoAntesEntrega(ordem != br.com.criare3d.models.enums.OrdemPagamentoPedido.APOS_ENTREGA);
+        invalidarCacheDepoisDoCommit(configuracao.getTenantId());
+    }
+
     private void invalidarCache(UUID tenantId) {
         if (tenantId != null) configuracoesPorTenant.invalidate(tenantId);
     }

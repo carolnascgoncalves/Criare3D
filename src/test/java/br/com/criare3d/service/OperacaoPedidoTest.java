@@ -32,7 +32,14 @@ class OperacaoPedidoTest {
     private final ProducaoService producao = mock(ProducaoService.class);
     private final VendaService vendas = mock(VendaService.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-12T12:00:00Z"), ZoneId.of("America/Sao_Paulo"));
-    private final OperacaoPedidoService service = new OperacaoPedidoService(pedidos, itens, historicos, impressoras, calculos, salvar, new EntradaPedidoService(), planejamento, producao, vendas, clock, mock(FotoPedidoService.class), mock(org.springframework.context.ApplicationEventPublisher.class));
+    private final br.com.criare3d.service.interfaces.ConfiguracaoService configuracoes = mock(br.com.criare3d.service.interfaces.ConfiguracaoService.class);
+    private final OperacaoPedidoService service = new OperacaoPedidoService(pedidos, itens, historicos, impressoras, calculos, salvar, new EntradaPedidoService(), planejamento, producao, vendas, clock, mock(FotoPedidoService.class), mock(org.springframework.context.ApplicationEventPublisher.class), configuracoes);
+
+    private void configurarOrdem(br.com.criare3d.models.enums.OrdemPagamentoPedido ordem) {
+        var configuracao = new br.com.criare3d.models.Configuracao();
+        configuracao.setOrdemPagamentoPedido(ordem);
+        when(configuracoes.buscarConfiguracao()).thenReturn(java.util.Optional.of(configuracao));
+    }
 
     private PedidoOrcamento pedido(StatusPedido status) {
         var p = new PedidoOrcamento();
@@ -87,6 +94,7 @@ class OperacaoPedidoTest {
 
     @Test
     void pagamentoRegistraVendaComFreteEDescontoEEntregaNaoDuplica() {
+        configurarOrdem(br.com.criare3d.models.enums.OrdemPagamentoPedido.ANTES_ENTREGA);
         var p = pedido(StatusPedido.PRONTO);
         var i = p.getItens().getFirst();
         i.setReservaEstoque(2);
@@ -130,6 +138,7 @@ class OperacaoPedidoTest {
 
     @Test
     void pagamentoExigeTodasAsPecasProntas() {
+        configurarOrdem(br.com.criare3d.models.enums.OrdemPagamentoPedido.ANTES_ENTREGA);
         var p = pedido(StatusPedido.APROVADO);
         p.getItens().getFirst().setUsarEstoque(0);
         assertThatIllegalArgumentException().isThrownBy(()->service.pagar(p.getId(),0)).withMessageContaining("produção");
@@ -148,6 +157,19 @@ class OperacaoPedidoTest {
         when(vendas.possuiVendaAtivaDoPedido(p.getId())).thenReturn(true);
         service.pagar(p.getId(),1);
         verify(vendas,times(1)).registrarVendaDoPedido(any(),anyInt(),any(),any(),any(),any());
+    }
+
+    @Test
+    void pagamentoAntecipadoNaoMexeNoEstoqueAntesDaAprovacao() {
+        configurarOrdem(br.com.criare3d.models.enums.OrdemPagamentoPedido.ANTES_APROVACAO);
+        var p = pedido(StatusPedido.ENVIADO);
+        assertThatIllegalArgumentException().isThrownBy(() -> service.aprovar(p.getId(), 0))
+            .withMessageContaining("pagamento");
+        service.pagar(p.getId(), 0);
+        assertThat(p.getPagoEm()).isNotNull();
+        assertThat(p.getStatus()).isEqualTo(StatusPedido.ENVIADO);
+        assertThat(p.getRevisao()).isEqualTo(1);
+        verifyNoInteractions(vendas, producao);
     }
 
     @Test

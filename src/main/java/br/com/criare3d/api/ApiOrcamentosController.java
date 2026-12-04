@@ -3,6 +3,7 @@ package br.com.criare3d.api;
 import br.com.criare3d.dto.*;
 import br.com.criare3d.models.*;
 import br.com.criare3d.models.enums.StatusPedido;
+import br.com.criare3d.models.enums.OrdemPagamentoPedido;
 import br.com.criare3d.repository.PedidoOrcamentoRepository;
 import br.com.criare3d.service.*;
 import jakarta.validation.Valid;
@@ -27,6 +28,20 @@ public class ApiOrcamentosController {
     private final PlanejamentoPedidoService agenda;
     private final IdempotenciaService chaves;
     private final PedidoOrcamentoRepository pedidos;
+
+    public record FluxoPedido(@NotNull OrdemPagamentoPedido ordemPagamento) {}
+
+    @GetMapping("/fluxo")
+    public FluxoPedido fluxo() {
+        return new FluxoPedido(operacoes.ordemPagamento());
+    }
+
+    @PutMapping("/fluxo")
+    @Transactional
+    public FluxoPedido salvarFluxo(@Valid @RequestBody FluxoPedido fluxo) {
+        operacoes.salvarOrdemPagamento(fluxo.ordemPagamento());
+        return fluxo;
+    }
     @io.swagger.v3.oas.annotations.media.Schema(name="PedidoMobileResumo")
     public record Resumo(UUID id,String codigo,String titulo,String pecasResumo,String cliente,String contato,String email,UUID compradorId,
         String situacao, StatusPedido status,boolean arquivado,boolean pago,long revisao,LocalDateTime criado,BigDecimal total){}
@@ -42,12 +57,12 @@ public class ApiOrcamentosController {
         var pecasResumo=pecas.isEmpty()?p.getTitulo():pecas.getFirst()+(pecas.size()>1?" + "+(pecas.size()-1):"");
         return new Resumo(p.getId(),p.getCodigo(),p.getTitulo(),pecasResumo,p.getCliente(),p.getContato(),p.getEmail(),p.getCompradorId(),p.getSituacao(),p.getStatus(),p.isArquivado(),p.getPagoEm()!=null,p.getRevisao(),p.getCriadoEm(),p.getTotal());
     }
-    @GetMapping public Lista listar(@RequestParam(defaultValue="false") boolean arquivados,@RequestParam(required=false) List<StatusPedido> status,@RequestParam(defaultValue="0") int pagina,@RequestParam(defaultValue="") String busca){
-        var page=status==null || status.isEmpty()
-            ? service.listar(busca,pagina,arquivados,(StatusPedido)null)
+    @GetMapping public Lista listar(@RequestParam(defaultValue="false") boolean arquivados,@RequestParam(defaultValue="false") boolean terminados,@RequestParam(required=false) List<StatusPedido> status,@RequestParam(defaultValue="0") int pagina,@RequestParam(defaultValue="") String busca){
+        var page = terminados || status==null || status.isEmpty()
+            ? service.listar(busca,pagina,arquivados,terminados,(StatusPedido)null)
             : status.size()==1
-                ? service.listar(busca,pagina,arquivados,status.getFirst())
-                : service.listarComStatus(busca,pagina,arquivados,status);
+                ? service.listar(busca,pagina,arquivados,terminados,status.getFirst())
+                : service.listarComStatus(busca,pagina,arquivados,terminados,status);
         var ativos=pedidos.findByArquivadoFalseAndStatusIn(List.of(StatusPedido.APROVADO,StatusPedido.PRONTO,StatusPedido.ENTREGUE));
         var receber=BigDecimal.ZERO;long prontos=0,produzir=0;
         for(var p:ativos){ if(p.getPagoEm()==null) receber=receber.add(p.getTotal());
@@ -137,7 +152,11 @@ public class ApiOrcamentosController {
         }
         switch(acao){
             case "arquivar","restaurar" -> service.arquivar(id,acao.equals("arquivar"));
-            case "aprovar" -> operacoes.aprovar(id,revisao);
+            case "enviar" -> service.enviar(id);
+            case "aprovar" -> {
+                if (p.getStatus() == StatusPedido.RASCUNHO) service.enviar(id);
+                operacoes.aprovar(id,p.getRevisao());
+            }
             case "produzir" -> operacoes.produzir(id,item,revisao);
             case "pagar" -> operacoes.pagar(id,revisao);
             case "entregar" -> operacoes.entregar(id,revisao);

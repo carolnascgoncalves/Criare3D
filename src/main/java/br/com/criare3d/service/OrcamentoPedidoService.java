@@ -63,24 +63,44 @@ public class OrcamentoPedidoService {
 
     @Transactional(readOnly = true)
     public Page<PedidoOrcamento> listar(String busca, int pagina) {
-        return listar(busca, pagina, false);
+        return listar(busca, pagina, false, false);
     }
 
     @Transactional(readOnly = true)
     public Page<PedidoOrcamento> listar(String busca, int pagina, boolean arquivados) {
-        return listar(busca, pagina, arquivados, (StatusPedido) null);
+        return listar(busca, pagina, arquivados, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PedidoOrcamento> listar(String busca, int pagina, boolean arquivados, boolean terminados) {
+        return listar(busca, pagina, arquivados, terminados, (StatusPedido) null);
     }
 
     @Transactional(readOnly = true)
     public Page<PedidoOrcamento> listar(String busca, int pagina, boolean arquivados, StatusPedido status) {
-        Page<PedidoOrcamento> resultado = pedidos.buscar(busca == null ? "" : busca.strip(), arquivados, status, PageRequest.of(Math.max(0, pagina), 12));
-        return prepararListagem(resultado);
+        return listar(busca, pagina, arquivados, false, status);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PedidoOrcamento> listar(String busca, int pagina, boolean arquivados, boolean terminados, StatusPedido status) {
+        if (terminados) {
+            return pedidos.buscarEntreguesPagos(busca == null ? "" : busca.strip(), PageRequest.of(Math.max(0, pagina), 12));
+        }
+        return pedidos.buscar(busca == null ? "" : busca.strip(), arquivados, status, PageRequest.of(Math.max(0, pagina), 12));
     }
 
     @Transactional(readOnly = true)
     public Page<PedidoOrcamento> listarComStatus(String busca, int pagina, boolean arquivados, List<StatusPedido> status) {
-        if (status == null || status.isEmpty()) return listar(busca, pagina, arquivados, (StatusPedido) null);
-        if (status.size() == 1) return listar(busca, pagina, arquivados, status.getFirst());
+        return listarComStatus(busca, pagina, arquivados, false, status);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PedidoOrcamento> listarComStatus(String busca, int pagina, boolean arquivados, boolean terminados, List<StatusPedido> status) {
+        if (terminados) {
+            return listar(busca, pagina, false, true);
+        }
+        if (status == null || status.isEmpty()) return listar(busca, pagina, arquivados, false);
+        if (status.size() == 1) return listar(busca, pagina, arquivados, false, status.getFirst());
         Page<PedidoOrcamento> resultado = pedidos.buscarVarios(
             busca == null ? "" : busca.strip(), arquivados, status,
             status.contains(StatusPedido.PRONTO), PageRequest.of(Math.max(0, pagina), 12));

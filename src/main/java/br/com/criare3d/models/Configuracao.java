@@ -91,6 +91,15 @@ public class Configuracao {
     private @Getter
     @Setter Long tempoMaoObraFixoMinutos = 0L;
 
+    @Column(name = "pagamento_antes_entrega", nullable = false)
+    @Builder.Default
+    private @Getter
+    @Setter Boolean pagamentoAntesEntrega = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ordem_pagamento_pedido", length = 24)
+    private @Getter @Setter br.com.criare3d.models.enums.OrdemPagamentoPedido ordemPagamentoPedido;
+
     @Column(name = "depreciacao_ativada", nullable = false)
     @Builder.Default
     private @Getter

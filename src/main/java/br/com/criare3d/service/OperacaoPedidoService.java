@@ -1,5 +1,7 @@
 package br.com.criare3d.service;
 
+import br.com.criare3d.service.interfaces.ConfiguracaoService;
+import br.com.criare3d.models.enums.OrdemPagamentoPedido;
 import br.com.criare3d.models.CalculoHistorico;
 import br.com.criare3d.models.ItemPedido;
 import br.com.criare3d.models.PedidoOrcamento;
@@ -37,8 +39,9 @@ public class OperacaoPedidoService {
     private final Clock clock;
     private final FotoPedidoService fotos;
     private final org.springframework.context.ApplicationEventPublisher eventos;
+    private final ConfiguracaoService configuracaoService;
 
-    public OperacaoPedidoService(PedidoOrcamentoRepository pedidos, ItemPedidoRepository itens, CalculoHistoricoRepository historicos, ImpressoraRepository impressoras, CalculoService calculos, HistoricoCalculoService salvarCalculo, EntradaPedidoService entradas, PlanejamentoPedidoService planejamento, ProducaoService producao, VendaService vendas, Clock clock, FotoPedidoService fotos, org.springframework.context.ApplicationEventPublisher eventos) {
+    public OperacaoPedidoService(PedidoOrcamentoRepository pedidos, ItemPedidoRepository itens, CalculoHistoricoRepository historicos, ImpressoraRepository impressoras, CalculoService calculos, HistoricoCalculoService salvarCalculo, EntradaPedidoService entradas, PlanejamentoPedidoService planejamento, ProducaoService producao, VendaService vendas, Clock clock, FotoPedidoService fotos, org.springframework.context.ApplicationEventPublisher eventos, ConfiguracaoService configuracaoService) {
         this.eventos=eventos;
         this.fotos = fotos;
         this.pedidos = pedidos;
@@ -52,6 +55,19 @@ public class OperacaoPedidoService {
         this.producao = producao;
         this.vendas = vendas;
         this.clock = clock;
+        this.configuracaoService = configuracaoService;
+    }
+
+    public OrdemPagamentoPedido ordemPagamento() {
+        return configuracaoService.buscarConfiguracao().map(c -> {
+            if (c.getOrdemPagamentoPedido() != null) return c.getOrdemPagamentoPedido();
+            return Boolean.TRUE.equals(c.getPagamentoAntesEntrega())
+                ? OrdemPagamentoPedido.ANTES_ENTREGA : OrdemPagamentoPedido.APOS_ENTREGA;
+        }).orElse(OrdemPagamentoPedido.APOS_ENTREGA);
+    }
+
+    public void salvarOrdemPagamento(OrdemPagamentoPedido ordem) {
+        configuracaoService.salvarOrdemPagamento(ordem);
     }
 
     public void aprovar(UUID id, long revisao) {
@@ -59,6 +75,8 @@ public class OperacaoPedidoService {
         if (p.isArquivado()) throw new IllegalArgumentException("Restaure o orçamento antes de aprovar o pedido.");
         if (p.getStatus() != StatusPedido.ENVIADO)
             throw new IllegalArgumentException("Envie a proposta antes de registrar a aprovação.");
+        if (ordemPagamento() == OrdemPagamentoPedido.ANTES_APROVACAO && p.getPagoEm() == null)
+            throw new IllegalArgumentException("Registre o pagamento antes de aprovar o pedido.");
         OrcamentoPedidoService.validarProposta(p);
         // Mesma ordem de recursos em pedidos concorrentes; a fila antiga também bloqueia a impressora.
         p.getItens().stream().filter(i -> i.getProduzir() > 0).map(ItemPedido::getImpressoraId).distinct().sorted()
@@ -90,12 +108,15 @@ public class OperacaoPedidoService {
         if (p.getPrevisao() == null) p.setPrevisao(LocalDateTime.now(clock));
         p.setAprovadoEm(LocalDateTime.now(clock));
         p.setStatus(pronto(p) ? StatusPedido.PRONTO : StatusPedido.APROVADO);
+        if (p.getStatus() == StatusPedido.PRONTO && p.getPagoEm() != null) registrarVendasSeNecessario(p);
         p.setRevisao(p.getRevisao() + 1);
     }
 
     public void produzir(UUID id, UUID itemId, long revisao) {
         var p = bloquear(id, revisao);
         exigirOperacional(p);
+        if (ordemPagamento() == OrdemPagamentoPedido.ANTES_PRODUCAO && p.getPagoEm() == null)
+            throw new IllegalArgumentException("Registre o pagamento antes da produção.");
         var i = OrcamentoPedidoService.item(p, itemId);
         if (i.getLoteProducao() == null)
             throw new IllegalArgumentException("Este item será atendido pelo estoque pronto.");
@@ -104,16 +125,24 @@ public class OperacaoPedidoService {
             throw new IllegalArgumentException(resultado == ResultadoOperacao.ESTOQUE_INSUFICIENTE ? "Estoque de filamento insuficiente. Registre a compra ou ajuste o saldo antes de produzir." : "Não foi possível registrar a produção.");
         if (i.getPlanejamento() != null) i.getPlanejamento().setConcluido(true);
         p.setStatus(pronto(p) ? StatusPedido.PRONTO : StatusPedido.APROVADO);
+        if (p.getStatus() == StatusPedido.PRONTO && p.getPagoEm() != null) registrarVendasSeNecessario(p);
         p.setRevisao(p.getRevisao() + 1);
     }
 
     public void pagar(UUID id, long revisao) {
         var p = bloquear(id, revisao);
-        if (!p.isOperacional() && p.getStatus() != StatusPedido.ENTREGUE)
-            throw new IllegalArgumentException("Aprove o pedido antes de registrar o pagamento.");
+        var ordem = ordemPagamento();
+        boolean antecipado = (ordem == OrdemPagamentoPedido.ANTES_APROVACAO && p.getStatus() == StatusPedido.ENVIADO)
+            || (ordem == OrdemPagamentoPedido.ANTES_PRODUCAO && p.getStatus() == StatusPedido.APROVADO && !pronto(p));
+        if (p.isArquivado()) throw new IllegalArgumentException("Restaure o orçamento antes de registrar o pagamento.");
         if (p.getPagoEm() != null) throw new IllegalArgumentException("O pagamento já foi registrado.");
-        if (!pronto(p)) throw new IllegalArgumentException("Conclua a produção de todas as peças antes do pagamento.");
-        registrarVendasSeNecessario(p);
+        if (ordem == OrdemPagamentoPedido.APOS_ENTREGA && p.getStatus() != StatusPedido.ENTREGUE)
+            throw new IllegalArgumentException("Registre a entrega antes do pagamento.");
+        if (!antecipado) {
+            if ((!p.isOperacional() && p.getStatus() != StatusPedido.ENTREGUE) || !pronto(p))
+                throw new IllegalArgumentException("Conclua a produção de todas as peças antes do pagamento.");
+            registrarVendasSeNecessario(p);
+        }
         p.setPagoEm(LocalDateTime.now(clock));
         eventos.publishEvent(new DashboardDadosService.PedidoAlterado(p.getTenantId()));
         p.setRevisao(p.getRevisao() + 1);
@@ -125,6 +154,11 @@ public class OperacaoPedidoService {
         bloquearLotes(p);
         if (!pronto(p))
             throw new IllegalArgumentException("Confirme a produção dos itens pendentes antes de entregar.");
+
+        if (ordemPagamento() != OrdemPagamentoPedido.APOS_ENTREGA && p.getPagoEm() == null) {
+            throw new IllegalArgumentException("Registre o pagamento antes de entregar (configuração da empresa exige pagamento antes da entrega).");
+        }
+
         registrarVendasSeNecessario(p);
         p.setStatus(StatusPedido.ENTREGUE);
         p.setEntregueEm(LocalDateTime.now(clock));
@@ -181,7 +215,7 @@ public class OperacaoPedidoService {
         var fases = java.util.List.of("rascunho", "enviado", "produzir", "pronto", "pago", "entregue");
         int atual = switch (p.getStatus()) {
             case ENTREGUE -> 5;
-            case PRONTO, APROVADO -> p.getPagoEm() != null ? 4 : pronto(p) ? 3 : 2;
+            case PRONTO, APROVADO -> pronto(p) ? (p.getPagoEm() != null ? 4 : 3) : 2;
             case ENVIADO -> 1;
             default -> 0;
         };

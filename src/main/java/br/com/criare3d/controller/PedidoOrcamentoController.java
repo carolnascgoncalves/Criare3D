@@ -45,8 +45,8 @@ public class PedidoOrcamentoController {
     }
 
     @GetMapping
-    public ModelAndView listar(@RequestParam(defaultValue = "") String busca, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "false") boolean arquivados, @RequestParam(required = false) br.com.criare3d.models.enums.StatusPedido status, @RequestParam(required = false) UUID comprador) {
-        return new ModelAndView("orcamentos/listar").addObject("pagina", comprador == null ? service.listar(busca, page, arquivados, status) : service.listarDoComprador(comprador, busca, page, arquivados, status)).addObject("busca", busca).addObject("arquivados", arquivados).addObject("compradorFiltro", comprador).addObject("statusFiltro", status).addObject("statusOpcoes", br.com.criare3d.models.enums.StatusPedido.values());
+    public ModelAndView listar(@RequestParam(defaultValue = "") String busca, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "false") boolean arquivados, @RequestParam(defaultValue = "false") boolean terminados, @RequestParam(required = false) br.com.criare3d.models.enums.StatusPedido status, @RequestParam(required = false) UUID comprador) {
+        return new ModelAndView("orcamentos/listar").addObject("pagina", comprador == null ? service.listar(busca, page, arquivados, terminados, status) : service.listarDoComprador(comprador, busca, page, arquivados, status)).addObject("busca", busca).addObject("arquivados", arquivados).addObject("compradorFiltro", comprador).addObject("statusFiltro", status).addObject("statusOpcoes", br.com.criare3d.models.enums.StatusPedido.values());
     }
 
     @GetMapping("/novo")

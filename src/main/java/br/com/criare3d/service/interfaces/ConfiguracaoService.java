@@ -21,4 +21,6 @@ public interface ConfiguracaoService {
     Optional<Configuracao> buscarConfiguracao();
 
     Configuracao buscarOuCriarConfiguracao();
+
+    void salvarOrdemPagamento(br.com.criare3d.models.enums.OrdemPagamentoPedido ordem);
 }

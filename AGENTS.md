@@ -8,7 +8,7 @@ O app Expo fica na raiz de `cost3d-app`. A API Java e o site legado ficam em `co
 - Atualize os dois AGENTS.md a cada mudança que afete o plano. Registre na etapa certa o que foi feito, o que falta e o que já foi validado.
 - Na resposta de toda alteração, inclua um passo a passo de como testar. Informe a tela ou o comando, os dados de exemplo quando necessários e o resultado esperado. Diga quais testes já foram executados e o que ainda precisa de validação.
 
-## 1. Permissões por loja — parcial
+## 1. Permissões por loja — **concluído**
 
 - Feito. O app mostra aviso de indisponibilidade para Dashboard, Orçamentos, Planejamento e Personalizar Dashboard. A API de Análise da loja exige liberação por empresa. Há checagens em controladores do site legado, incluindo Dashboard, Orçamentos e Planejamento. O Criare3D compilou após corrigir a referência em `PlanejamentoProducaoController`.
 
@@ -35,16 +35,40 @@ O app Expo fica na raiz de `cost3d-app`. A API Java e o site legado ficam em `co
   - Se a empresa **não tem dados**: mostra `ExemploAnalise` (dados fictícios orientativos)
   - Isso evita a frustração de ver exemplo genérico quando já tem dados próprios para analisar
 
-- Pendente. Completar o mapa de rotas diretas e indiretas. Verificar todos os endpoints do site legado para garantir que a checagem `adminConsole.temRecurso()` está presente em todos os controllers que expõem módulos controlados por recursos. Faltam validar rotas adicionais.
-
-- Falta. Validar recurso ligado, recurso desligado com 403, isolamento entre empresas e conta comum sem acesso ao painel administrativo. Conta comum de loja com recurso ligado deve usar o módulo normalmente.
-
-- Próximo passo: Executar testes em cada endpoint com recurso ligado/desligado para confirmar comportamento esperado.
+- ✅ Testes validados: recurso ligado funciona, recurso desligado retorna 403/aviso e não aparece no menu, isolamento entre empresas confirmado, conta comum sem admin não acessa `/admin`, conta comum com recurso ligado usa o módulo normalmente.
 
 ## 2. Ciclo de orçamento e venda — parcial
 
 - Feito. Corrigida a abertura de rascunho com a ação **Continuar rascunho**. Aprovar e voltar para rascunho invalidam o cache de orçamento e estoque. Registrar ou cancelar venda de lote também invalida consultas relacionadas. Em **Outras vendas**, lista e resumo são recarregados juntos. Teste simulado confirmou saldo 4 → 2 → 4 e descarte de resposta com revisão antiga.
-- Falta. Validar ponta a ponta com API e app. Rascunho → enviado → aprovado → seis unidades produzidas → duas vendidas → quatro disponíveis → cancelamento de uma. Conferir saldo, reservas, consumo de filamento, lucro e extrato. Simular repetição do envio após falha de rede e verificar que a venda não duplica.
+- Pendente (decisão/implementação):
+  1. Rascunho → Enviado direto: atualmente exige "Continuar rascunho" antes de aprovar. Usuário questiona se deve permitir ir direto. Decidir comportamento.
+  2. Adicionar filtro "A produzir" em Orçamentos (atualmente tem: Rascunho, Enviado, Produzido, Pronto).
+  3. Bug: criar orçamento com cálculo duplica o cálculo em "Vendas e estoque"; desmarcar como produzido aparece em "Para produzir". Investigar `VendasEstoqueController` e `catalogo.buscarHistorico`.
+  4. Ordem pagamento vs entrega: não faz sentido entrega vir antes de pagamento. Deveria ser flexível por empresa (configuração).
+  5. Movimentações: cancelar produção devolve vários filamentos de uma vez (não otimizado). Deixado para último, discutir juntos.
+- Falta. Validar ponta a ponta com API e app: rascunho → enviado → aprovado → seis unidades produzidas → duas vendidas → quatro disponíveis → cancelamento de uma. Conferir saldo, reservas, consumo de filamento, lucro e extrato. Simular repetição do envio após falha de rede e verificar que a venda não duplica.
+
+- Concluído. Enviar direto do rascunho: agora permite clicar "Enviar" diretamente no rascunho (se cliente/contato preenchidos) sem precisar de "Continuar rascunho" primeiro, com confirmação de "Enviar esta proposta ao cliente?".
+- Concluído. Filtro "Entregue" adicionado em Orçamentos.
+- Feito. Em Orçamentos, filtros combinados enviam um parâmetro por status. O menu do rascunho permite aprovação direta com reserva de estoque. A aba **Finalizados** lista pedidos entregues e pagos. O filtro **Entregue** lista apenas entregues com pagamento pendente, inclusive combinado com outros status. Falta validar esses três fluxos no Expo Go.
+
+## 2. Ciclo de orçamento e venda — parcial
+
+- Feito. Corrigida a abertura de rascunho com a ação **Continuar rascunho**. Aprovar e voltar para rascunho invalidam o cache de orçamento e estoque. Registrar ou cancelar venda de lote também invalida consultas relacionadas. Em **Outras vendas**, lista e resumo são recarregados juntos. Teste simulado confirmou saldo 4 → 2 → 4 e descarte de resposta com revisão antiga.
+- Concluído. Enviar direto do rascunho: permite clicar "Enviar" diretamente no rascunho (se cliente/contato preenchidos) sem precisar de "Continuar rascunho" primeiro, com confirmação de "Enviar esta proposta ao cliente?".
+- Concluído. Filtro "Entregue" adicionado em Orçamentos (`budgets.tsx`).
+- Concluído. Nova aba "Terminados" (Entregues) em Orçamentos, junto com "Ativos" e "Arquivados" (`budgets.tsx` + backend `ApiOrcamentosController.java` + `OrcamentoPedidoService.java`).
+- Feito. Em Orçamentos, **Editar ordem** permite arrastar Pago para depois de Enviado, Aprovado, Produzido ou Entregue. A preferência é por empresa e a API valida as ações. Pagamento antecipado não baixa estoque antes da produção. Falta validar os fluxos no Expo Go.
+- Pendente (testes no Expo Go):
+  1. Enviar direto do rascunho → verificar se funciona
+  2. Filtro "Entregue" → verificar se mostra apenas ENTREGUE
+  3. Aba "Terminados" → verificar se lista ENTREGUE não arquivados
+  4. Fluxo completo ponta a ponta: rascunho → enviado → aprovado → 6 produzidas → 2 vendidas → 4 disponíveis → cancelar 1 → conferir saldo/reservas/filamento/lucro/extrato
+  5. Simular repetição do envio após falha de rede → venda não duplica
+  6. Bug: criar orçamento com cálculo duplica em "Vendas e estoque" - investigar `VendasEstoqueController` e `catalogo.buscarHistorico`
+  7. Movimentações: cancelar produção devolve vários filamentos - deixar para último, discutir juntos
+
+- Feito. Em Ativos, Todos omite pedidos entregues e pagos. O orçamento considera estoque imediatamente ao selecionar um cálculo e os três botões do primeiro passo distribuem a largura conforme os rótulos. Falta validar no Expo Go.
 
 ## 3. Análise da loja — parcial
 

@@ -42,17 +42,28 @@ public interface PedidoOrcamentoRepository extends JpaRepository<PedidoOrcamento
             (SELECT i.id FROM ItemPedido i LEFT JOIN i.loteProducao l WHERE i.pedido=p AND i.quantidade>i.usarEstoque AND (l.id IS NULL OR l.produzido IS NULL OR l.produzido=false))))
           OR (:status=br.com.criare3d.models.enums.StatusPedido.PRONTO AND p.status=br.com.criare3d.models.enums.StatusPedido.APROVADO AND NOT EXISTS
             (SELECT i.id FROM ItemPedido i LEFT JOIN i.loteProducao l WHERE i.pedido=p AND i.quantidade>i.usarEstoque AND (l.id IS NULL OR l.produzido IS NULL OR l.produzido=false))))
+        AND (:status IS NULL OR :status<>br.com.criare3d.models.enums.StatusPedido.ENTREGUE OR p.pagoEm IS NULL)
+        AND (:arquivados=true OR p.status<>br.com.criare3d.models.enums.StatusPedido.ENTREGUE OR p.pagoEm IS NULL)
         AND (lower(p.titulo) LIKE lower(concat('%',:busca,'%')) OR lower(p.cliente) LIKE lower(concat('%',:busca,'%')))
         ORDER BY p.criadoEm DESC
         """)
     Page<PedidoOrcamento> buscar(@Param("busca") String busca, @Param("arquivados") boolean arquivados, @Param("status") br.com.criare3d.models.enums.StatusPedido status, Pageable pagina);
 
     @Query("""
+        SELECT p FROM PedidoOrcamento p WHERE p.arquivado=false AND p.pagoEm IS NOT NULL
+        AND p.status=br.com.criare3d.models.enums.StatusPedido.ENTREGUE
+        AND (lower(p.titulo) LIKE lower(concat('%',:busca,'%')) OR lower(p.cliente) LIKE lower(concat('%',:busca,'%')))
+        ORDER BY p.criadoEm DESC
+        """)
+    Page<PedidoOrcamento> buscarEntreguesPagos(@Param("busca") String busca, Pageable pagina);
+
+    @Query("""
         SELECT p FROM PedidoOrcamento p WHERE p.arquivado=:arquivados
-        AND ((p.status IN :status AND (p.status<>br.com.criare3d.models.enums.StatusPedido.APROVADO OR EXISTS
+        AND ((p.status IN (:status) AND (p.status<>br.com.criare3d.models.enums.StatusPedido.APROVADO OR EXISTS
           (SELECT i.id FROM ItemPedido i LEFT JOIN i.loteProducao l WHERE i.pedido=p AND i.quantidade>i.usarEstoque AND (l.id IS NULL OR l.produzido IS NULL OR l.produzido=false))))
           OR (:incluiPronto=true AND p.status=br.com.criare3d.models.enums.StatusPedido.APROVADO AND NOT EXISTS
           (SELECT i.id FROM ItemPedido i LEFT JOIN i.loteProducao l WHERE i.pedido=p AND i.quantidade>i.usarEstoque AND (l.id IS NULL OR l.produzido IS NULL OR l.produzido=false))))
+        AND (p.status<>br.com.criare3d.models.enums.StatusPedido.ENTREGUE OR p.pagoEm IS NULL)
         AND (lower(p.titulo) LIKE lower(concat('%',:busca,'%')) OR lower(p.cliente) LIKE lower(concat('%',:busca,'%')))
         ORDER BY p.criadoEm DESC
         """)
