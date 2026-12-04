@@ -18,8 +18,8 @@ import java.util.*;
 @Service
 @Transactional
 public class AdminConsoleService {
-    private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard", "dashboard-personalizado", "analise-loja");
-    private static final Map<String, Boolean> RECURSOS_PADRAO = Map.of("orcamentos", true, "planejamento", true, "dashboard", true, "dashboard-personalizado", false, "analise-loja", false);
+    private static final Set<String> RECURSOS = Set.of("orcamentos", "planejamento", "dashboard", "dashboard-personalizado", "analise-loja", "frete", "custos-extras", "movimentacoes");
+    private static final Map<String, Boolean> RECURSOS_PADRAO = Map.of("orcamentos", true, "planejamento", true, "dashboard", true, "dashboard-personalizado", false, "analise-loja", false, "frete", true, "custos-extras", true, "movimentacoes", true);
     private static final Set<String> ABAS = Set.of("resumo", "vendas", "producao", "estoque", "financeiro");
     private static final Set<String> WIDGETS_COM_PALETA_FILAMENTO = Set.of("plataformas", "taxas-plataforma", "estoque-filamentos", "filamentos-minimo", "previsao-estoque", "consumo-filamento");
     private static final Set<String> FORMATOS = Set.of("pizza", "funil", "barra-horizontal", "barra-vertical", "ranking", "ranking-destaque", "blocos", "linha", "padrao", "destaque", "compacto", "faixa", "tendencia", "anel", "lista", "barras-saldo");
@@ -101,10 +101,9 @@ public class AdminConsoleService {
                 ORDER BY e.criado_em DESC
                 LIMIT ?
                 """;
-        return jdbc.query(sql, this::evento, tenantId, tenantId, tipo, tipo, Math.max(1, Math.min(limite, 300)));
+        return jdbc.query(sql, this::evento, tenantId, tenantId, tipo, tipo, Math.max(1, Math.min(300, limite)));
     }
 
-    @Transactional(readOnly = true)
     public ConfiguracaoEmpresa configuracao(UUID tenantId) {
         return jdbc.query("""
                 SELECT notas, etiquetas::text, recursos::text, dashboard::text
@@ -176,7 +175,7 @@ public class AdminConsoleService {
                     if (formato != null && !formatosDoTipo.contains(formato)) throw new IllegalArgumentException("Esse formato não está disponível para o bloco escolhido.");
                     List<String> metricas = w.metricas() == null ? List.of() : w.metricas().stream().filter(Set.of("receber", "vendas", "impressao", "filamento", "ticket-medio", "margem-media", "lucro-hora", "pedidos-abertos", "pecas-estoque", "custo-energia")::contains).distinct().limit(10).toList();
                     if ("kpis".equals(w.tipo()) && metricas.isEmpty()) metricas = List.of("receber", "vendas", "impressao", "filamento");
-                    return new Widget(w.id() == null || w.id().isBlank() ? UUID.randomUUID().toString() : w.id(), w.aba(), w.tipo(), titulo.isBlank() ? null : titulo, formato, metricas, Boolean.TRUE.equals(w.oculto()), paletaFilamento);
+                    return new Widget(w.id() == null || w.id().isBlank() ? UUID.randomUUID().toString() : w.id(), w.aba(), w.tipo(), titulo, formato, metricas, Boolean.TRUE.equals(w.oculto()), paletaFilamento);
                 }).toList();
         if (widgets != null) {
             Set<String> identificadores = new java.util.HashSet<>();
@@ -192,9 +191,12 @@ public class AdminConsoleService {
         jdbc.update("""
                 INSERT INTO admin_empresa_config (tenant_id, notas, etiquetas, recursos, dashboard, atualizado_em)
                 VALUES (?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?)
-                ON CONFLICT (tenant_id) DO UPDATE SET notas = EXCLUDED.notas,
-                    etiquetas = EXCLUDED.etiquetas, recursos = EXCLUDED.recursos,
-                    dashboard = EXCLUDED.dashboard, atualizado_em = EXCLUDED.atualizado_em
+                ON CONFLICT (tenant_id) DO UPDATE SET
+                  notas = EXCLUDED.notas,
+                  etiquetas = EXCLUDED.etiquetas,
+                  recursos = EXCLUDED.recursos,
+                  dashboard = EXCLUDED.dashboard,
+                  atualizado_em = EXCLUDED.atualizado_em
                 """, tenantId, notas, serializar(etiquetas), serializar(recursos), serializar(dashboard),
                 Timestamp.from(clock.instant()));
         registrar(tenantId, atorId, "empresa", "Configurações da empresa atualizadas",

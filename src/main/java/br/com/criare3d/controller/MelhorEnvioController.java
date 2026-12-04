@@ -1,12 +1,15 @@
 package br.com.criare3d.controller;
 
 import br.com.criare3d.dto.FreteRequest;
+import br.com.criare3d.security.UsuarioPrincipal;
+import br.com.criare3d.service.AdminConsoleService;
 import br.com.criare3d.service.MelhorEnvioService;
 import br.com.criare3d.service.OrcamentoPedidoService;
 import br.com.criare3d.service.UsuarioLogadoService;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
@@ -26,12 +29,14 @@ public class MelhorEnvioController {
     private final MelhorEnvioService envio;
     private final OrcamentoPedidoService pedidos;
     private final UsuarioLogadoService usuario;
+    private final AdminConsoleService adminConsole;
     private final Clock clock;
 
-    public MelhorEnvioController(MelhorEnvioService envio, OrcamentoPedidoService pedidos, UsuarioLogadoService usuario, Clock clock) {
+    public MelhorEnvioController(MelhorEnvioService envio, OrcamentoPedidoService pedidos, UsuarioLogadoService usuario, AdminConsoleService adminConsole, Clock clock) {
         this.envio = envio;
         this.pedidos = pedidos;
         this.usuario = usuario;
+        this.adminConsole = adminConsole;
         this.clock = clock;
     }
 
@@ -82,7 +87,13 @@ public class MelhorEnvioController {
     }
 
     @GetMapping("/orcamentos/{id}/frete")
-    public ModelAndView frete(@PathVariable UUID id) {
+    public ModelAndView frete(@PathVariable UUID id, @AuthenticationPrincipal UsuarioPrincipal usuario) {
+        if (usuario == null || usuario.getTenantId() == null || !adminConsole.temRecurso(usuario.getTenantId(), "frete")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Frete não disponível para esta empresa."
+            );
+        }
         return tela(id, new FreteRequest());
     }
 

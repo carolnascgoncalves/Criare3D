@@ -3,6 +3,9 @@ package br.com.criare3d.api;
 import br.com.criare3d.models.Peca;
 import br.com.criare3d.models.Embalagem;
 import br.com.criare3d.models.enums.StatusPedido;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import br.com.criare3d.security.UsuarioPrincipal;
+import br.com.criare3d.service.AdminConsoleService;
 import br.com.criare3d.dto.PecaArquivoResumo;
 import br.com.criare3d.dto.PecaMaterialResumo;
 import br.com.criare3d.service.PecaArquivoService;
@@ -39,6 +42,7 @@ public class ApiPainelController {
     private final br.com.criare3d.service.interfaces.ConfiguracaoService configuracoes;
     private final FilamentoService filamentos;
     private final br.com.criare3d.repository.ItemPedidoRepository reservas;
+    private final AdminConsoleService console;
 
     public record PecaCatalogo(UUID id, String nome, String categoria, String gramas, Long minutos, String preco,
             Integer placaMiniatura, String modeloImpressora, List<PecaMaterialResumo> materiais) {}
@@ -181,8 +185,13 @@ public class ApiPainelController {
             FilamentoCatalogo estoqueCritico, java.util.Map<String, Object> widgets) {}
 
     @GetMapping("/dashboard")
-    public DashboardLoja dashboard(@RequestParam(defaultValue = "30")
-            @jakarta.validation.constraints.Pattern(regexp = "7|30|90|tudo") String periodo) {
+    public DashboardLoja dashboard(@AuthenticationPrincipal UsuarioPrincipal usuario,
+                                   @RequestParam(defaultValue = "30")
+                                   @jakarta.validation.constraints.Pattern(regexp = "7|30|90|tudo") String periodo) {
+        if (usuario == null || usuario.getTenantId() == null || !console.temRecurso(usuario.getTenantId(), "dashboard")) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Dashboard não disponível para esta empresa.");
+        }
         var dados = dashboard.buscar(periodo);
         var rotulos = (List<?>) dados.get("rotulosLucro");
         var valores = (List<?>) dados.get("valoresLucro");
