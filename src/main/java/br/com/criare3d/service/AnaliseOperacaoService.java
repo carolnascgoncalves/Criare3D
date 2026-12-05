@@ -13,7 +13,7 @@ import static br.com.criare3d.models.CalculoHistorico.nomePecaParaExibicao;
 @Service
 public class AnaliseOperacaoService {
     private final NamedParameterJdbcTemplate jdbc;
-    private final String indicadores, horas, estoque;
+    private final String indicadores, horas, estoque, reposicao;
 
     public AnaliseOperacaoService(NamedParameterJdbcTemplate jdbc) throws IOException {
         this.jdbc = jdbc;
@@ -21,6 +21,7 @@ public class AnaliseOperacaoService {
         indicadores = vendas + sql("indicadores");
         horas = vendas + sql("horas");
         estoque = sql("estoque");
+        reposicao = sql("reposicao");
     }
 
     private static String sql(String nome) throws IOException {
@@ -31,7 +32,8 @@ public class AnaliseOperacaoService {
     public record Horas(UUID item, String nome, long registros, BigDecimal lucroHora, BigDecimal mediana,
                         BigDecimal participacao, BigDecimal horas, boolean reais) {}
     public record Estoque(UUID item, String nome, long unidades, BigDecimal valor) {}
-    public record Operacao(Indicadores atual, Indicadores anterior, List<Horas> horas, List<Estoque> estoque) {}
+    public record Reposicao(UUID item, String nome, long vendidas, long saldo, boolean alerta) {}
+    public record Operacao(Indicadores atual, Indicadores anterior, List<Horas> horas, List<Estoque> estoque, List<Reposicao> reposicao) {}
 
     public Operacao consultar(UUID empresa, LocalDate inicio, LocalDate fim) {
         LocalDate ate = fim.plusDays(1);
@@ -43,11 +45,17 @@ public class AnaliseOperacaoService {
                 r.getBigDecimal("horas"),r.getBoolean("reais")));
         var paradas = jdbc.query(estoque,Map.of("empresa",empresa,"corte",ate.minusDays(30).atStartOfDay()),
                 (r,i) -> new Estoque(r.getObject("item",UUID.class),nomePecaParaExibicao(r.getString("nome")),r.getLong("unidades"),r.getBigDecimal("valor")));
-        return new Operacao(indicadores(periodo),indicadores(anteriores),porHora,paradas);
+        var reposicoes = jdbc.query(reposicao,Map.of("empresa",empresa,"corte",ate.minusDays(14).atStartOfDay(),"fim",ate.atStartOfDay()),
+                (r,i) -> new Reposicao(r.getObject("item",UUID.class),r.getString("nome"),r.getLong("vendidas_14d"),r.getLong("saldo_disponivel"),r.getBoolean("alerta_reposicao")));
+        return new Operacao(indicadores(periodo),indicadores(anteriores),porHora,paradas,reposicoes);
     }
 
     private Map<String,Object> parametros(UUID empresa, LocalDate inicio, LocalDate ate) {
         return Map.of("empresa",empresa,"inicio",inicio.atStartOfDay(),"fim",ate.atStartOfDay());
+    }
+
+    public Indicadores indicadores(UUID empresa, LocalDate inicio, LocalDate fim) {
+        return indicadores(parametros(empresa, inicio, fim.plusDays(1)));
     }
 
     private Indicadores indicadores(Map<String,Object> parametros) {

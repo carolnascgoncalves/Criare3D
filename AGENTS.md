@@ -74,12 +74,20 @@ O app Expo fica na raiz de `cost3d-app`. A API Java e o site legado ficam em `co
 
 - Feito. O cálculo mostra margem estimada, meta e aviso abaixo da meta antes de salvar. **Preço** inclui vendas de hoje e o simulador usa a mesma janela. Os indicadores comparativos continuam usando dias completos. Vendas abaixo da meta podem aparecer mesmo quando a média do período está acima. O filtro escolhido é preservado ao trocar de período, e tocar em 7, 30 ou 90 dias faz nova consulta. Dois testes isolados da API passaram para as janelas e o simulador. A regra de margem nos três períodos passou com dados simulados.
 - Falta. Revisar no detalhe margem apurada, meta, unidades e origem dos valores (reais, estimados ou mistos).
-- Reposição. O filtro já existe no app. Falta integrar no Criare3D deste workspace o cruzamento por ID da peça, com janela fixa de 14 dias completos e saldo disponível descontando reservas. Validar 9 vendidas com saldo 2 ou zero (alerta), saldo suficiente ou ausência de vendas recentes (sem alerta).
+- Concluído. Frontend (`store-analysis.tsx`): implementação do `AnaliseRestrita` que mostra dados reais quando houver vendas registradas, ou `ExemploAnalise` quando não houver dados. Campo `alerta_reposicao` exibido corretamente.
+
+- Feito e validado visualmente pela usuária. Na Análise da loja, o resumo de lucro ficou compacto, com **Ver dashboard** centralizado ao lado do divisor. **Por onde começar** mostra até três prioridades e **Todos os alertas** usa os mesmos cartões compactos. Etiquetas por categoria: Preço rosa, Impressão roxa, Estoque parado âmbar e Reposição verde. **Simular preço** fica centralizado verticalmente à direita dos cartões de Preço.
+
+- Feito. Com Análise desativada, a prévia mostra margem agregada da própria loja ou exemplo fictício se não houver dados suficientes ou se a consulta falhar. A análise completa continua protegida. Prévia real confirmada pela usuária. Layout revisado com margem em destaque, etiqueta de meta e período separado. Falta conferir o novo layout no Expo Go.
+
+- Feito. Corrigida a consulta de Reposição: últimos 14 dias completos, vendas líquidas e saldo disponível por peça. Quatro cenários checados com dados simulados. Falta validar com PostgreSQL e Expo Go.
 
 ## 4. Navegação entre app e site — parcial
 
 - Feito. **Mais → Outras vendas** abre a tela do app. Rotas bloqueadas tratadas na etapa 1 exibem aviso no lugar do redirecionamento automático.
-- Falta. Fazer o menu desktop também abrir **Outras vendas** no app. Sinalizar antes do clique quando o frete do orçamento abrir no site. Ao migrar o fluxo completo, usar a tela do app. Revisar atalhos de módulos desativados em todos os menus e identificar demonstrações antes do clique.
+- Pendente. **Calcular frete no app**: backend possui endpoints (`POST /orcamentos/{id}/frete` para cotação e `POST /orcamentos/{id}/frete/aplicar` para aplicar). Falta implementar tela no app (`budget-freight.tsx`) com formulário de CEP destino, peso, medidas, valor do pedido e listagem de opções de frete.
+- Pendente. Aviso antes de abrir frete no site (ainda abre direto).
+- Pendente. Menu desktop abre **Outras vendas** no app. Ao migrar fluxo completo, usar tela do app. Revisar atalhos de módulos desativados em todos os menus e identificar demonstrações antes do clique.
 
 ## 5. Gestão da equipe da loja — pendente
 

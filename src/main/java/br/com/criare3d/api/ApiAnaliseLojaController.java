@@ -49,7 +49,8 @@ public class ApiAnaliseLojaController {
         var operacao = operacoes.consultar(empresa, janela.inicio(), janela.fim());
         var visiveis = new AnaliseOperacaoService.Operacao(operacao.atual(), operacao.anterior(),
                 operacao.horas().stream().filter(s -> !adiadas.contains("horas:" + s.item())).toList(),
-                operacao.estoque().stream().filter(s -> !adiadas.contains("estoque:" + s.item())).toList());
+                operacao.estoque().stream().filter(s -> !adiadas.contains("estoque:" + s.item())).toList(),
+                operacao.reposicao().stream().filter(s -> !adiadas.contains("reposicao:" + s.item())).toList());
         var precosVisiveis = precos.consultar(empresa, janela.inicio(), agora.toLocalDate(), meta.percentual()).stream()
                 .filter(s -> !adiadas.contains(s.chave())).toList();
         var prioridades = priorizar(visiveis, precosVisiveis);
@@ -136,13 +137,27 @@ public class ApiAnaliseLojaController {
                 .orElseThrow(() -> new RegraNegocioException("sugestao_indisponivel", "A sugestão já não está disponível neste período.", HttpStatus.NOT_FOUND));
     }
 
+    public record Previa(BigDecimal margem, BigDecimal meta, long vendas) {}
+
+    @GetMapping("/previa")
+    public Previa previa(@AuthenticationPrincipal UsuarioPrincipal usuario) {
+        var empresa = empresaDaConta(usuario);
+        var hoje = LocalDate.now(clock.withZone(ZoneId.of("America/Sao_Paulo")));
+        var dados = operacoes.indicadores(empresa, hoje.minusDays(30), hoje.minusDays(1));
+        return new Previa(dados.margem(), metricas.meta(empresa).percentual(), dados.registros());
+    }
+
     private UUID empresaAutorizada(UsuarioPrincipal usuario) {
+        var empresa = empresaDaConta(usuario);
+        console.exigirRecurso(empresa, "analise-loja");
+        return empresa;
+    }
+
+    private UUID empresaDaConta(UsuarioPrincipal usuario) {
         if (usuario == null || usuario.getTenantId() == null || usuario.getPerfil() == Perfil.ADMIN) {
             throw new RegraNegocioException("empresa_obrigatoria", "Entre com a conta da loja.", HttpStatus.FORBIDDEN);
         }
-        var empresa = usuario.getTenantId();
-        console.exigirRecurso(empresa, "analise-loja");
-        return empresa;
+        return usuario.getTenantId();
     }
 
     private Periodo janela(String periodo, LocalDate hoje) {
