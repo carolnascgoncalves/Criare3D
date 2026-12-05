@@ -76,7 +76,12 @@ O app Expo fica na raiz de `cost3d-app`. A API Java e o site legado ficam em `co
 - Falta. Revisar no detalhe margem apurada, meta, unidades e origem dos valores (reais, estimados ou mistos).
 - Concluído. Frontend (`store-analysis.tsx`): implementação do `AnaliseRestrita` que mostra dados reais quando houver vendas registradas, ou `ExemploAnalise` quando não houver dados. Campo `alerta_reposicao` exibido corretamente.
 
-- Feito e validado visualmente pela usuária. Na Análise da loja, o resumo de lucro ficou compacto, com **Ver dashboard** centralizado ao lado do divisor. **Por onde começar** mostra até três prioridades e **Todos os alertas** usa os mesmos cartões compactos. Etiquetas por categoria: Preço rosa, Impressão roxa, Estoque parado âmbar e Reposição verde. **Simular preço** fica centralizado verticalmente à direita dos cartões de Preço.
+- Feito. API `POST /orcamentos/{id}/frete` e `POST /orcamentos/{id}/frete/aplicar` implementados no backend. Frontend (`budget-freight.tsx`) implementado com:
+  - Formulário de CEP destino, peso, largura, altura, valor
+  - Cotação via `POST /orcamentos/{id}/frete`
+  - Aplicação do frete via `POST /orcamentos/{id}/frete/aplicar`
+  - Listagem de opções de frete (empresa, preço, prazo)
+  - Feedback visual: cálculo bem-sucedido, erro ao consultar, aplicação bem-sucedida
 
 - Feito. Com Análise desativada, a prévia mostra margem agregada da própria loja ou exemplo fictício se não houver dados suficientes ou se a consulta falhar. A análise completa continua protegida. Prévia real confirmada pela usuária. Layout revisado com margem em destaque, etiqueta de meta e período separado. Falta conferir o novo layout no Expo Go.
 
@@ -85,8 +90,9 @@ O app Expo fica na raiz de `cost3d-app`. A API Java e o site legado ficam em `co
 ## 4. Navegação entre app e site — parcial
 
 - Feito. **Mais → Outras vendas** abre a tela do app. Rotas bloqueadas tratadas na etapa 1 exibem aviso no lugar do redirecionamento automático.
-- Pendente. **Calcular frete no app**: backend possui endpoints (`POST /orcamentos/{id}/frete` para cotação e `POST /orcamentos/{id}/frete/aplicar` para aplicar). Falta implementar tela no app (`budget-freight.tsx`) com formulário de CEP destino, peso, medidas, valor do pedido e listagem de opções de frete.
-- Pendente. Aviso antes de abrir frete no site (ainda abre direto).
+- Feito. **Calcular frete no app** abre a tela nativa do orçamento. A API JSON cota pelo Melhor Envio e aplica a opção escolhida ao orçamento salvo. Os cartões separam transportadora, serviço, preço e prazo estimado. O formulário mostra uma caixa interativa com três tamanhos e medidas editáveis. Validar a prévia no Expo.
+- App: a caixa anima a troca de tamanho mesmo quando as proporções são iguais. Ajustado o teclado no iOS em planejamento, orçamentos, custos do lote, busca de cálculos, editor do dashboard e modo suporte. Validar no Expo. Na prévia do frete, largura e comprimento têm espaço separado mesmo na caixa pequena.
+- Validar no Expo com o Melhor Envio configurado: cotar, escolher uma opção e conferir o frete e o custo de envio no orçamento.
 - Pendente. Menu desktop abre **Outras vendas** no app. Ao migrar fluxo completo, usar tela do app. Revisar atalhos de módulos desativados em todos os menus e identificar demonstrações antes do clique.
 
 ## 5. Gestão da equipe da loja — pendente
