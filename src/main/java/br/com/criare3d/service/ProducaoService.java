@@ -111,6 +111,7 @@ public class ProducaoService {
             }
         }
 
+        var operacaoId = UUID.randomUUID();
         quantidades.forEach((filamentoId, quantidade) -> {
             Filamento filamento = filamentos.get(filamentoId);
             if (filamento == null) return;
@@ -118,8 +119,12 @@ public class ProducaoService {
                 ? ZERO : filamento.getEstoqueGramas();
             filamento.setEstoqueGramas(devolver ? saldo.add(quantidade) : saldo.subtract(quantidade));
             if (movimentos != null)
-                movimentos.registrar(devolver ? "DESFAZER_PRODUCAO" : "PRODUCAO", filamento.getNome() + " · " + filamento.getCor() + " — " + lote.getNomePeca(), devolver ? quantidade : quantidade.negate(), "g", "lote", lote.getId(), filamento.getId(), filamento.getEstoqueGramas());
+                movimentos.registrar(devolver ? "DESFAZER_PRODUCAO" : "PRODUCAO", filamento.getNome() + " · " + filamento.getCor() + " — " + lote.getNomePeca(), devolver ? quantidade : quantidade.negate(), "g", "lote", lote.getId(), filamento.getId(), filamento.getEstoqueGramas(), operacaoId);
         });
+        if (movimentos != null && lote.getUnidades() != null)
+            movimentos.registrar(devolver ? "DESFAZER_PRODUCAO" : "PRODUCAO", lote.getNomePeca(),
+                BigDecimal.valueOf(devolver ? -lote.getUnidades() : lote.getUnidades()),
+                "un.", "lote", lote.getId(), null, null, operacaoId);
         return true;
     }
 }

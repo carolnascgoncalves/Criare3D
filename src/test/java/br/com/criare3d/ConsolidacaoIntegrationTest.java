@@ -454,21 +454,35 @@ class ConsolidacaoIntegrationTest {
         registrarMovimento.registrar("VENDA_3D", "Peça", new BigDecimal("-2"), "un.", "lote", UUID.randomUUID());
         var inicio = LocalDate.of(2000, 1, 1);
         var fim = LocalDate.of(2100, 1, 1);
-        var mv = extratoTela.listar(inicio, fim, "", "", "", null, false, 0, false);
+        var mv = extratoTela.listar(inicio, fim, "", "", "", null, false, 0, false, new UsuarioPrincipal(u));
         var pagina = (org.springframework.data.domain.Page<?>) mv.getModel().get("pagina");
         assertThat(pagina.getTotalElements()).isEqualTo(2);
         assertThat(mv.getModel().get("resumoSaiu").toString()).contains("100 g").doesNotContain("un.");
-        assertThat(extratoTela.listar(inicio, fim, "", "", "", null, true, 0, false).getModel().get("pagina")).isInstanceOfSatisfying(org.springframework.data.domain.Page.class, paginaSaldo -> assertThat(paginaSaldo.getTotalElements()).isEqualTo(3));
+        assertThat(extratoTela.listar(inicio, fim, "", "", "", null, true, 0, false, new UsuarioPrincipal(u)).getModel().get("pagina")).isInstanceOfSatisfying(org.springframework.data.domain.Page.class, paginaSaldo -> assertThat(paginaSaldo.getTotalElements()).isEqualTo(3));
         clientesTela.estado(c.getId(), true, new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap());
         var errosArquivado = new org.springframework.validation.BeanPropertyBindingResult(duplicado, "comprador");
         clientesTela.salvar(duplicado, errosArquivado, new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap());
         assertThat(errosArquivado.getFieldError("telefone").getDefaultMessage()).contains("arquivado");
         assertThat(clientesTela.estado(c.getId(), false, new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap())).isEqualTo("redirect:/compradores?arquivados=true");
-        var filtrada = extratoTela.listar(inicio, fim, "", "saida", "", f.getId(), false, 0, false);
+        var filtrada = extratoTela.listar(inicio, fim, "", "saida", "", f.getId(), false, 0, false, new UsuarioPrincipal(u));
         var filtrados = (org.springframework.data.domain.Page<Movimentacao>) filtrada.getModel().get("pagina");
         assertThat(filtrados.getContent()).hasSize(1);
         assertThat(filtrados.getContent().getFirst().getSaldoApos()).isEqualByComparingTo("900");
-        var csv = extratoTela.exportar(inicio, fim, "", "saida", "", f.getId(), false, false);
+        var csv = extratoTela.exportar(inicio, fim, "", "saida", "", f.getId(), false, false, new UsuarioPrincipal(u));
         assertThat(new String(csv.getBody(), java.nio.charset.StandardCharsets.UTF_8)).contains("Produção", "900").doesNotContain("Saldo de abertura");
+
+        var operacao = UUID.randomUUID();
+        var lote = UUID.randomUUID();
+        registrarMovimento.registrar("PRODUCAO", "Peça agrupada", BigDecimal.ONE, "un.", "lote", lote, null, null, operacao);
+        for (int material = 0; material < 10; material++)
+            registrarMovimento.registrar("PRODUCAO", "PLA - Peça agrupada", BigDecimal.TEN.negate(), "g", "lote",
+                    lote, f.getId(), new BigDecimal("900"), operacao);
+        var filtro = new br.com.criare3d.dto.FiltroMovimentacao(inicio, fim, "", "", "Peça agrupada", null, false, false);
+        var primeira = org.springframework.data.domain.PageRequest.of(0, 1);
+        var agrupado = registrarMovimento.agrupado(filtro, "", primeira);
+        assertThat(agrupado.pagina().getTotalElements()).isEqualTo(1);
+        assertThat(agrupado.pagina().getContent().getFirst()).hasSize(11);
+        assertThat(registrarMovimento.agrupado(filtro, "filamentos", primeira).pagina().getContent().getFirst()).hasSize(10);
+        assertThat(registrarMovimento.agrupado(filtro, "estoque", primeira).pagina().getContent().getFirst()).hasSize(1);
     }
 }

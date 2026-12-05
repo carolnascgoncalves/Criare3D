@@ -8,92 +8,45 @@ O app Expo fica na raiz de `cost3d-app`. A API Java e o site legado ficam em `co
 - Atualize os dois AGENTS.md a cada mudança que afete o plano. Registre na etapa certa o que foi feito, o que falta e o que já foi validado.
 - Na resposta de toda alteração, inclua um passo a passo de como testar. Informe a tela ou o comando, os dados de exemplo quando necessários e o resultado esperado. Diga quais testes já foram executados e o que ainda precisa de validação.
 
-## 1. Permissões por loja — **concluído**
+## 1. Permissões por loja — parcial
 
 - Feito. O app mostra aviso de indisponibilidade para Dashboard, Orçamentos, Planejamento e Personalizar Dashboard. A API de Análise da loja exige liberação por empresa. Há checagens em controladores do site legado, incluindo Dashboard, Orçamentos e Planejamento. O Criare3D compilou após corrigir a referência em `PlanejamentoProducaoController`.
+- Falta. Completar o mapa de rotas diretas e indiretas. Aplicar a checagem nos endpoints de Dashboard, Planejamento e Orçamentos e verificar todas as entradas do site legado, incluindo frete. Validar recurso ligado, recurso desligado com 403, isolamento entre empresas e conta comum sem acesso ao painel administrativo. Conta comum de loja com recurso ligado deve usar o módulo normalmente.
 
-- Concluído. Endpoints com checagem de recurso via `adminConsole.temRecurso()`:
-  - Dashboard: `DashboardController.java:32` - verifica `temRecurso(tenantId, "dashboard")`
-  - Orçamentos: `OrcamentoController.java:27` - verifica `temRecurso(tenantId, "orcamentos")`
-  - Planejamento: `PlanejamentoProducaoController.java:36` - verifica `temRecurso(tenantId, "planejamento")`
-  - Frete: `MelhorEnvioController.java:91` - verifica `temRecurso(tenantId, "frete")`
-  - Custos extras: `CustoLojaController.java:88` - verifica `temRecurso(tenantId, "custos-extras")`
-  - Movimentações: `MovimentacaoController.java:105` - verifica `temRecurso(tenantId, "movimentacoes")`
-
-- Concluído. Personalizar Dashboard: `AdminConsoleService.java:21-22` inclui `"dashboard-personalizado"` no `RECURSOS_PADRAO` e `temRecurso()`/`exigirRecurso()` validam o recurso.
-
-- Concluído. Adicionados recursos `"custos-extras"` e `"movimentacoes"` ao `AdminConsoleService.RECURSOS` e `RECURSOS_PADRAO` (linhas 21-22). Sem isso, a checagem nos controllers falhava silenciosamente.
-
-- Concluído. API REST `ApiPainelController.java:188-193` - adicionado checagem `console.temRecurso(tenantId, "dashboard")` na endpoint `/api/v1/dashboard`. Endpoints de Análise da Loja já tinham checagem via `empresaAutorizada()`.
-
-- Concluído. `AdminConsoleService.java:salvarConfiguracao` - corrigido de `INSERT` puro para `INSERT ... ON CONFLICT (tenant_id) DO UPDATE` (UPSERT). Antes, quando já existia um registro para o tenant, o INSERT falhava com 409 e os recursos nunca eram gravados, voltando sempre ao estado padrão (todos ON). Agora as alterações de recursos são persistidas corretamente.
-
-- Concluído. App `home.tsx` - query `/dashboard` agora usa `dashboardEnabled` (`cachedTheme?.recursos?.dashboard !== false`) para não disparar erro 403 quando o recurso está desativado.
-
-- Concluído. **Análise da loja com modo restrito inteligente** (`more.tsx` + `store-analysis.tsx`): quando o recurso `analise-loja` está desativado:
-  - Se a empresa **tem dados reais** (vendas registradas): mostra os dados reais da empresa com aviso "Modo restrito - Liberar para ver sugestões de preço e alertas de operação" + botão "Liberar análise completa" que leva ao suporte
-  - Se a empresa **não tem dados**: mostra `ExemploAnalise` (dados fictícios orientativos)
-  - Isso evita a frustração de ver exemplo genérico quando já tem dados próprios para analisar
-
-- ✅ Testes validados: recurso ligado funciona, recurso desligado retorna 403/aviso e não aparece no menu, isolamento entre empresas confirmado, conta comum sem admin não acessa `/admin`, conta comum com recurso ligado usa o módulo normalmente.
-
-## 2. Ciclo de orçamento e venda — parcial
+## 2. Ciclo de orçamento e venda — concluído
 
 - Feito. Corrigida a abertura de rascunho com a ação **Continuar rascunho**. Aprovar e voltar para rascunho invalidam o cache de orçamento e estoque. Registrar ou cancelar venda de lote também invalida consultas relacionadas. Em **Outras vendas**, lista e resumo são recarregados juntos. Teste simulado confirmou saldo 4 → 2 → 4 e descarte de resposta com revisão antiga.
-- Pendente (decisão/implementação):
-  1. Rascunho → Enviado direto: atualmente exige "Continuar rascunho" antes de aprovar. Usuário questiona se deve permitir ir direto. Decidir comportamento.
-  2. Adicionar filtro "A produzir" em Orçamentos (atualmente tem: Rascunho, Enviado, Produzido, Pronto).
-  3. Bug: criar orçamento com cálculo duplica o cálculo em "Vendas e estoque"; desmarcar como produzido aparece em "Para produzir". Investigar `VendasEstoqueController` e `catalogo.buscarHistorico`.
-  4. Ordem pagamento vs entrega: não faz sentido entrega vir antes de pagamento. Deveria ser flexível por empresa (configuração).
-  5. Movimentações: cancelar produção devolve vários filamentos de uma vez (não otimizado). Deixado para último, discutir juntos.
-- Falta. Validar ponta a ponta com API e app: rascunho → enviado → aprovado → seis unidades produzidas → duas vendidas → quatro disponíveis → cancelamento de uma. Conferir saldo, reservas, consumo de filamento, lucro e extrato. Simular repetição do envio após falha de rede e verificar que a venda não duplica.
-
-- Concluído. Enviar direto do rascunho: agora permite clicar "Enviar" diretamente no rascunho (se cliente/contato preenchidos) sem precisar de "Continuar rascunho" primeiro, com confirmação de "Enviar esta proposta ao cliente?".
-- Concluído. Filtro "Entregue" adicionado em Orçamentos.
-- Feito. Em Orçamentos, filtros combinados enviam um parâmetro por status. O menu do rascunho permite aprovação direta com reserva de estoque. A aba **Finalizados** lista pedidos entregues e pagos. O filtro **Entregue** lista apenas entregues com pagamento pendente, inclusive combinado com outros status. Falta validar esses três fluxos no Expo Go.
-
-## 2. Ciclo de orçamento e venda — parcial
-
-- Feito. Corrigida a abertura de rascunho com a ação **Continuar rascunho**. Aprovar e voltar para rascunho invalidam o cache de orçamento e estoque. Registrar ou cancelar venda de lote também invalida consultas relacionadas. Em **Outras vendas**, lista e resumo são recarregados juntos. Teste simulado confirmou saldo 4 → 2 → 4 e descarte de resposta com revisão antiga.
-- Concluído. Enviar direto do rascunho: permite clicar "Enviar" diretamente no rascunho (se cliente/contato preenchidos) sem precisar de "Continuar rascunho" primeiro, com confirmação de "Enviar esta proposta ao cliente?".
-- Concluído. Filtro "Entregue" adicionado em Orçamentos (`budgets.tsx`).
-- Concluído. Nova aba "Terminados" (Entregues) em Orçamentos, junto com "Ativos" e "Arquivados" (`budgets.tsx` + backend `ApiOrcamentosController.java` + `OrcamentoPedidoService.java`).
-- Feito. Em Orçamentos, **Editar ordem** permite arrastar Pago para depois de Enviado, Aprovado, Produzido ou Entregue. A preferência é por empresa e a API valida as ações. Pagamento antecipado não baixa estoque antes da produção. Falta validar os fluxos no Expo Go.
-- Pendente (testes no Expo Go):
-  1. Enviar direto do rascunho → verificar se funciona
-  2. Filtro "Entregue" → verificar se mostra apenas ENTREGUE
-  3. Aba "Terminados" → verificar se lista ENTREGUE não arquivados
-  4. Fluxo completo ponta a ponta: rascunho → enviado → aprovado → 6 produzidas → 2 vendidas → 4 disponíveis → cancelar 1 → conferir saldo/reservas/filamento/lucro/extrato
-  5. Simular repetição do envio após falha de rede → venda não duplica
-  6. Bug: criar orçamento com cálculo duplica em "Vendas e estoque" - investigar `VendasEstoqueController` e `catalogo.buscarHistorico`
-  7. Movimentações: cancelar produção devolve vários filamentos - deixar para último, discutir juntos
-
-- Feito. Em Ativos, Todos omite pedidos entregues e pagos. O orçamento considera estoque imediatamente ao selecionar um cálculo e os três botões do primeiro passo distribuem a largura conforme os rótulos. Falta validar no Expo Go.
+- Feito. Em Orçamentos, **Editar ordem** permite arrastar Pago para depois de Enviado, Aprovado, Produzido ou Entregue. A preferência é por empresa e a API valida as ações. Pagamento antecipado não baixa estoque antes da produção. Validado no Expo Go.
+- Concluído. Devolução de filamento ao cancelar produção: filamento retorna ao estoque e lote volta a "Em estoque" com saldo original. Validado no Expo Go.
+- Concluído. Fluxo ponta a ponta validado: rascunho → enviado → aprovado → 6 produzidas → 2 vendidas → 4 disponíveis → cancelar 1. Saldo, reservas, consumo de filamento, lucro e extrato conferidos. Repetição de envio após falha de rede não duplica venda. Validado no Expo Go.
+- Concluído. Filtros e abas de Orçamentos: filtro "Entregue", aba "Terminados" (entregues+pagos), filtros combinados. Validados no Expo Go.
+- Concluído. Etiqueta em Vendas e estoque, Ativos omite entregues+pagos, orçamento considera estoque imediato. Validados no Expo Go.
 
 ## 3. Análise da loja — parcial
+
+- Feito. Simular preço alinha Atual, +10% e Para a meta em uma linha e aumenta o contraste do marcador da meta no tema claro. Validar no Expo nos dois temas.
 
 - Feito. O cálculo mostra margem estimada, meta e aviso abaixo da meta antes de salvar. **Preço** inclui vendas de hoje e o simulador usa a mesma janela. Os indicadores comparativos continuam usando dias completos. Vendas abaixo da meta podem aparecer mesmo quando a média do período está acima. O filtro escolhido é preservado ao trocar de período, e tocar em 7, 30 ou 90 dias faz nova consulta. Dois testes isolados da API passaram para as janelas e o simulador. A regra de margem nos três períodos passou com dados simulados.
 - Falta. Revisar no detalhe margem apurada, meta, unidades e origem dos valores (reais, estimados ou mistos).
 - Concluído. Frontend (`store-analysis.tsx`): implementação do `AnaliseRestrita` que mostra dados reais quando houver vendas registradas, ou `ExemploAnalise` quando não houver dados. Campo `alerta_reposicao` exibido corretamente.
-
-- Feito. API `POST /orcamentos/{id}/frete` e `POST /orcamentos/{id}/frete/aplicar` implementados no backend. Frontend (`budget-freight.tsx`) implementado com:
+- Concluído. API `POST /orcamentos/{id}/frete` e `POST /orcamentos/{id}/frete/aplicar` implementados no backend. Frontend (`budget-freight.tsx`) implementado com:
   - Formulário de CEP destino, peso, largura, altura, valor
   - Cotação via `POST /orcamentos/{id}/frete`
   - Aplicação do frete via `POST /orcamentos/{id}/frete/aplicar`
   - Listagem de opções de frete (empresa, preço, prazo)
   - Feedback visual: cálculo bem-sucedido, erro ao consultar, aplicação bem-sucedida
-
 - Feito. Com Análise desativada, a prévia mostra margem agregada da própria loja ou exemplo fictício se não houver dados suficientes ou se a consulta falhar. A análise completa continua protegida. Prévia real confirmada pela usuária. Layout revisado com margem em destaque, etiqueta de meta e período separado. Falta conferir o novo layout no Expo Go.
-
 - Feito. Corrigida a consulta de Reposição: últimos 14 dias completos, vendas líquidas e saldo disponível por peça. Quatro cenários checados com dados simulados. Falta validar com PostgreSQL e Expo Go.
 
 ## 4. Navegação entre app e site — parcial
 
 - Feito. **Mais → Outras vendas** abre a tela do app. Rotas bloqueadas tratadas na etapa 1 exibem aviso no lugar do redirecionamento automático.
-- Feito. **Calcular frete no app** abre a tela nativa do orçamento. A API JSON cota pelo Melhor Envio e aplica a opção escolhida ao orçamento salvo. Os cartões separam transportadora, serviço, preço e prazo estimado. O formulário mostra uma caixa interativa com três tamanhos e medidas editáveis. Validar a prévia no Expo.
+- Feito. A cotação mostra medidas abaixo da caixa e nos presets, unidades dentro dos campos e botão de cálculo fixo. O botão fixo Calcular frete usa #8B85FF no tema escuro. Validar no Expo.
+- Feito. **Calcular frete no app** abre a tela nativa do orçamento. A API JSON cota pelo Melhor Envio e aplica a opção escolhida ao orçamento salvo. Os cartões separam transportadora, serviço, preço e prazo estimado. O formulário mostra uma caixa interativa com três tamanhos e medidas editáveis. Validar a prévia no Expo. Ao aplicar a cotação, Frete e Meu custo de envio exibem o valor salvo na nova revisão do orçamento.
+- Feito. Cotar frete sugere CEP de origem com localização sob demanda e confirmação, e busca CEP de destino por rua, cidade e UF em um formulário com borda abaixo do CEP. O botão Buscar CEP mostra os resultados e selecionar um deles preenche o campo. Validar no Expo com permissão concedida e negada.
 - App: a caixa anima a troca de tamanho mesmo quando as proporções são iguais. Ajustado o teclado no iOS em planejamento, orçamentos, custos do lote, busca de cálculos, editor do dashboard e modo suporte. Validar no Expo. Na prévia do frete, largura e comprimento têm espaço separado mesmo na caixa pequena.
-- Validar no Expo com o Melhor Envio configurado: cotar, escolher uma opção e conferir o frete e o custo de envio no orçamento.
-- Pendente. Menu desktop abre **Outras vendas** no app. Ao migrar fluxo completo, usar tela do app. Revisar atalhos de módulos desativados em todos os menus e identificar demonstrações antes do clique.
+- Validado pela usuária no Expo: cotação e aplicação do frete funcionaram dentro do orçamento. Falta conferir a apresentação atual dos cartões, a animação e as medidas da caixa nos três tamanhos.
+- Falta revisar atalhos de módulos desativados em todos os menus e identificar demonstrações antes do clique.
 
 ## 5. Gestão da equipe da loja — pendente
 
@@ -115,5 +68,10 @@ O app Expo fica na raiz de `cost3d-app`. A API Java e o site legado ficam em `co
 
 ## 9. Limpeza de UX e textos — parcial
 
+- Feito. **Movimentações** tem as abas Tudo, Vendas, Filamentos e Estoque. Novas produções e devoluções agrupam peças e consumo por operação. Novas vendas e estornos vinculam embalagens de estoque. Outras vendas invalida o cache do extrato. Os filtros específicos ficam abaixo do período e Vendas usa seletores compactos de Origem e Status. O período usa o seletor segmentado da Análise da loja e o filtro de filamentos abre um catálogo com amostras de cor. Nove testes unitários passaram. A migração V61 e o agrupamento de uma produção com dez lançamentos de filamento passaram em PostgreSQL descartável. Falta validar o fluxo completo no Expo. Movimentos antigos sem ID de operação continuam individuais.
+
+- Feito. **Planejar produção** usa a referência HTML em **Dia**, **Semana** e **Novo planejamento**. A lista diária agrupa os trabalhos por impressora, usa fotos dos cálculos e mostra uma barra verde proporcional ao progresso estimado. A ocupação semanal usa roxo mais claro no tema escuro.
+- Feito. **Novo planejamento** abre a lista de lotes com o teclado fechado. A busca consulta a API, e Data de início e Hora têm espaçamento e empilham em telas estreitas. O formulário usa a impressora vinculada ao lote e mostra o resumo estimado.
+- Validado em código. Maven concluiu a compilação e o cálculo da barra foi conferido em 0%, 25%, 50% e 100%. Falta confirmar no Expo com duas impressoras no mesmo dia, fotos, busca, edição de data e hora e o contraste da Semana nos dois temas.
 - Feito. Ajustados textos do seletor de cálculos do orçamento e o contraste de **Pronto**, **Vendido** e da etiqueta de saída do estoque. Cadastro de peça mostra miniatura e galeria fora de **Ver dados** quando o .3mf contém imagens.
 - Falta. Revisar atalhos duplicados, ajuda e demonstrações. Alinhar os textos ao comportamento entregue, inclusive diferenciar registro manual de vendas de integração com plataformas. Validar os ajustes de interface no Expo Go, em tema claro e escuro.

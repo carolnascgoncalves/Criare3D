@@ -40,6 +40,44 @@ public interface MovimentacaoRepository extends JpaRepository<Movimentacao, UUID
         and (:direcao='' or (:direcao='entrada' and m.quantidade>0) or (:direcao='saida' and m.quantidade<0))
         and (:busca='' or lower(m.descricao) like lower(concat('%',:busca,'%')))""";
 
+    String CATEGORIA = """
+        and (:categoria='' or
+            (:categoria like 'vendas:%' and m.tipo in ('VENDA_3D','CANCELAR_VENDA_3D','VENDA_PRODUTO','CANCELAR_VENDA_PRODUTO')
+                and (:categoria not like 'vendas:3d:%' or m.tipo in ('VENDA_3D','CANCELAR_VENDA_3D'))
+                and (:categoria not like 'vendas:produto:%' or m.tipo in ('VENDA_PRODUTO','CANCELAR_VENDA_PRODUTO'))
+                and (:categoria not like '%:registradas' or m.tipo in ('VENDA_3D','VENDA_PRODUTO'))
+                and (:categoria not like '%:canceladas' or m.tipo in ('CANCELAR_VENDA_3D','CANCELAR_VENDA_PRODUTO'))) or
+            (:categoria='filamentos' and m.medida='g') or
+            (:categoria='estoque' and (m.origem='embalagem' or
+                (m.origem='lote' and m.medida='un.'))))
+        """;
+    String CHAVE = "coalesce(m.operacaoId, m.id)";
+
+    @Query(value = "select " + CHAVE + " from Movimentacao m where " + FILTRO + CATEGORIA
+            + " group by " + CHAVE + " order by max(m.data) desc, " + CHAVE + " desc",
+           countQuery = "select count(distinct " + CHAVE + ") from Movimentacao m where " + FILTRO + CATEGORIA)
+    Page<UUID> operacoes(LocalDateTime inicio, LocalDateTime fim, String tipo, String direcao,
+                         boolean saldo, String busca, UUID filamento, boolean tudo, String categoria, Pageable pagina);
+
+    @Query("select m from Movimentacao m where " + FILTRO + CATEGORIA
+            + " and " + CHAVE + " in :ids order by m.data desc, m.id desc")
+    List<Movimentacao> itensOperacoes(LocalDateTime inicio, LocalDateTime fim, String tipo, String direcao,
+                                     boolean saldo, String busca, UUID filamento, boolean tudo, String categoria,
+                                     List<UUID> ids);
+
+    @Query("select m from Movimentacao m where m.operacaoId in :ids and m.origem='embalagem' order by m.data desc, m.id desc")
+    List<Movimentacao> embalagensOperacoes(List<UUID> ids);
+
+    @Query("""
+        select m.medida as medida, sum(case when m.quantidade>0 then m.quantidade end) as entrou,
+        sum(case when m.quantidade<0 then m.quantidade end) as saiu,
+        sum(case when m.tipo in ('VENDA_3D','VENDA_PRODUTO','CANCELAR_VENDA_3D','CANCELAR_VENDA_PRODUTO')
+            then -m.quantidade else 0 end) as pecasVendidas
+        from Movimentacao m where
+        """ + FILTRO + CATEGORIA + " group by m.medida")
+    List<ResumoMedida> resumoCategoria(LocalDateTime inicio, LocalDateTime fim, String tipo, String direcao,
+                                      boolean saldo, String busca, UUID filamento, boolean tudo, String categoria);
+
     @Query("select m from Movimentacao m where " + FILTRO)
     Page<Movimentacao> extrato(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim,
                               @Param("tipo") String tipo, @Param("direcao") String direcao,

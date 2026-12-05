@@ -106,10 +106,11 @@ public class VendaService {
         venda.setLucroUnitario(precoAplicado.subtract(descontoAplicado).subtract(taxasAplicadas)
             .subtract(calculo.getCustoTotal()).subtract(adicionalPorUnidade));
         vendaCalculoRepository.save(venda);
+        var operacaoId = UUID.randomUUID();
         if (calculo.getEmbalagem() != null)
-            embalagemEstoque.consumir(calculo.getEmbalagem().getId(), unidades, "VENDA_EMBALAGEM");
+            embalagemEstoque.consumir(calculo.getEmbalagem().getId(), unidades, "VENDA_EMBALAGEM", operacaoId);
         if (movimentos != null)
-            movimentos.registrar("VENDA_3D", calculo.getNomePeca(), BigDecimal.valueOf(unidades).negate(), "un.", "lote", id);
+            movimentos.registrar("VENDA_3D", calculo.getNomePeca(), BigDecimal.valueOf(unidades).negate(), "un.", "lote", id, null, null, operacaoId);
 
         int totalVendido = vendidas + unidades;
         calculo.setUnidadesVendidas(totalVendido);
@@ -165,11 +166,12 @@ public class VendaService {
         if (venda.getPedidoId() != null && !peloPedido) return ResultadoOperacao.PEDIDO_VINCULADO;
         if (unidades == null || unidades < 1 || unidades > venda.getUnidadesAtivas())
             return ResultadoOperacao.QUANTIDADE_VENDA_INVALIDA;
+        var operacaoId = UUID.randomUUID();
         if (calculo.getEmbalagem() != null)
-            embalagemEstoque.devolver(calculo.getEmbalagem().getId(), unidades, "ESTORNO_EMBALAGEM");
+            embalagemEstoque.devolver(calculo.getEmbalagem().getId(), unidades, "ESTORNO_EMBALAGEM", operacaoId);
         venda.setUnidadesCanceladas(venda.getUnidadesCanceladas() + unidades);
         if (movimentos != null)
-            movimentos.registrar("CANCELAR_VENDA_3D", calculo.getNomePeca(), BigDecimal.valueOf(unidades), "un.", "lote", calculoId);
+            movimentos.registrar("CANCELAR_VENDA_3D", calculo.getNomePeca(), BigDecimal.valueOf(unidades), "un.", "lote", calculoId, null, null, operacaoId);
         venda.setDataCancelamento(LocalDateTime.now(clock));
         recalcularVendas(calculo);
         return ResultadoOperacao.OK;

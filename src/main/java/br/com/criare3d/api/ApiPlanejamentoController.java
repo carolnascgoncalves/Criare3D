@@ -21,13 +21,14 @@ import java.util.*;
 @Transactional(readOnly=true)
 public class ApiPlanejamentoController {
     private final PlanejamentoProducaoRepository planos;
+    private final CalculoHistoricoRepository historicos;
     private final ImpressoraRepository impressoras;
     private final ItemPedidoRepository itens;
     private final PlanejamentoProducaoService service;
     private final IdempotenciaService operacoes;
 
     public record Trabalho(UUID id, UUID loteId, UUID pedidoId, UUID impressoraId, String impressora,
-                           String nome, LocalDateTime inicio, LocalDateTime fim) {}
+                           String nome, Integer unidades, LocalDateTime inicio, LocalDateTime fim) {}
     public record Maquina(UUID id, String nome) {}
     public record Agenda(LocalDate inicio, List<Maquina> impressoras, List<Trabalho> trabalhos) {}
     public record Novo(UUID calculoId, int unidades, int capacidade, LocalDateTime inicio, int intervalo, int folga) {}
@@ -46,7 +47,17 @@ public class ApiPlanejamentoController {
         var maquinas = impressoras.findByArquivadoFalse(Pageable.unpaged()).stream()
                 .map(m -> new Maquina(m.getId(),m.getNome())).sorted(Comparator.comparing(Maquina::nome,String.CASE_INSENSITIVE_ORDER)).toList();
         return new Agenda(inicio, maquinas, semana.stream().map(p -> new Trabalho(p.getId(),p.getCalculo().getId(),
-                pedidos.get(p.getId()),p.getImpressora().getId(),p.getNomeImpressora(),p.getNomePeca(),p.getInicio(),p.getFim())).toList());
+                pedidos.get(p.getId()),p.getImpressora().getId(),p.getNomeImpressora(),p.getNomePeca(),p.getUnidades(),p.getInicio(),p.getFim())).toList());
+    }
+
+    public record DadosLote(String impressora, Long minutos, Integer aquecimento,
+                            java.math.BigDecimal gramas, java.math.BigDecimal purga) {}
+
+    @GetMapping("/lotes/{id}")
+    public DadosLote dadosLote(@PathVariable UUID id) {
+        var lote = historicos.findById(id).orElseThrow();
+        return new DadosLote(lote.getNomeImpressora(), lote.getTempoImpressaoMinutos(),
+                lote.getTempoAquecimentoMinutos(), lote.getQuantidadeFilamentoGramas(), lote.getPurgaGramasPorImpressao());
     }
 
     @PostMapping

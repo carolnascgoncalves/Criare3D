@@ -22,6 +22,35 @@ import static org.mockito.Mockito.*;
 
 class MovimentacaoExtratoTest {
     @Test
+    void operacoesMantemOrdemDasPaginasESeparamCiclosDoMesmoLote() {
+        var repository = mock(MovimentacaoRepository.class);
+        var service = new MovimentacaoService();
+        ReflectionTestUtils.setField(service, "movimentos", repository);
+        var lote = UUID.randomUUID();
+        var producao = UUID.randomUUID();
+        var estorno = UUID.randomUUID();
+        var linhas = java.util.stream.IntStream.range(0, 11).mapToObj(i -> {
+            var linha = new Movimentacao();
+            linha.setReferencia(lote);
+            linha.setOperacaoId(i == 0 ? estorno : producao);
+            return linha;
+        }).toList();
+        var pagina = PageRequest.of(0, 2);
+        when(repository.operacoes(any(), any(), eq(""), eq(""), eq(false), eq(""),
+            isNull(), eq(false), eq("filamentos"), eq(pagina)))
+            .thenReturn(new PageImpl<>(List.of(producao, estorno), pagina, 3));
+        when(repository.itensOperacoes(any(), any(), eq(""), eq(""), eq(false), eq(""),
+            isNull(), eq(false), eq("filamentos"), eq(List.of(producao, estorno))))
+            .thenReturn(linhas);
+
+        var data = LocalDate.of(2026, 12, 5);
+        var extrato = service.agrupado(new FiltroMovimentacao(data, data, "", "", "",
+            null, false, false), "filamentos", pagina);
+        assertThat(extrato.pagina().getTotalElements()).isEqualTo(3);
+        assertThat(extrato.pagina().getContent()).containsExactly(linhas.subList(1, 11), List.of(linhas.getFirst()));
+    }
+
+    @Test
     void exportacaoBuscaNomesEmLoteEInformaQuandoPassaDoLimite() {
         var repository = mock(MovimentacaoRepository.class);
         var filamentos = mock(FilamentoRepository.class);

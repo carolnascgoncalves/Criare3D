@@ -158,9 +158,10 @@ public class ApiPainelController {
 
     @GetMapping("/vendas")
     public PaginaResponse<LoteResumo> vendas(@RequestParam(defaultValue = "ESTOQUE") GrupoVenda grupo,
-                                               @RequestParam(defaultValue = "0") int pagina) {
+                                               @RequestParam(defaultValue = "0") int pagina,
+                                               @RequestParam(defaultValue = "") String busca) {
         var ordem = Sort.by(Sort.Order.desc("dataCalculo"), Sort.Order.asc("id"));
-        var lotes = catalogo.buscarHistorico("", null, "", "TODOS", "TODOS", grupo.name(), PaginaResponse.pedido(pagina, 12, ordem));
+        var lotes = catalogo.buscarHistorico(busca.trim(), null, "", "TODOS", "TODOS", grupo.name(), PaginaResponse.pedido(pagina, 12, ordem));
         var codigosOrcamento = new java.util.HashMap<UUID, String>();
         if (grupo != GrupoVenda.VENDIDOS && lotes.hasContent()) {
             var ids = lotes.stream().map(l -> l.id()).toList();

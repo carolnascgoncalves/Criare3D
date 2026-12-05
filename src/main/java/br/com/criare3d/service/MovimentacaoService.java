@@ -43,6 +43,31 @@ public class MovimentacaoService {
         }
     }
 
+    public record ExtratoAgrupado(Page<List<Movimentacao>> pagina,
+                                  List<MovimentacaoRepository.ResumoMedida> resumo,
+                                  MovimentacaoRepository.SaldoAbertura abertura) {}
+
+    @Transactional(readOnly = true)
+    public ExtratoAgrupado agrupado(FiltroMovimentacao filtro, String categoria, Pageable pageable) {
+        var inicio = filtro.inicio().atStartOfDay();
+        var fim = filtro.fim().plusDays(1).atStartOfDay();
+        var pagina = movimentos.operacoes(inicio, fim, filtro.tipo(), filtro.direcao(), filtro.saldo(),
+            filtro.busca(), filtro.filamento(), filtro.tudo(), categoria, pageable);
+        var linhas = pagina.isEmpty() ? List.<Movimentacao>of() : movimentos.itensOperacoes(inicio, fim,
+            filtro.tipo(), filtro.direcao(), filtro.saldo(), filtro.busca(), filtro.filamento(), filtro.tudo(),
+            categoria, pagina.getContent());
+        var detalhes = new java.util.ArrayList<>(linhas);
+        if (categoria.startsWith("vendas:") && !pagina.isEmpty())
+            detalhes.addAll(movimentos.embalagensOperacoes(pagina.getContent()));
+        var grupos = detalhes.stream().collect(Collectors.groupingBy(m -> m.getOperacaoId() == null
+            ? m.getId() : m.getOperacaoId()));
+        var resumo = movimentos.resumoCategoria(inicio, fim, filtro.tipo(), filtro.direcao(), filtro.saldo(),
+            filtro.busca(), filtro.filamento(), filtro.tudo(), categoria);
+        var abertura = !filtro.saldo() && (categoria.isEmpty() || categoria.equals("filamentos"))
+            ? movimentos.saldoAbertura(inicio, fim, filtro.filamento(), filtro.busca(), filtro.tudo()) : null;
+        return new ExtratoAgrupado(pagina.map(id -> grupos.getOrDefault(id, List.of())), resumo, abertura);
+    }
+
     public record Exportacao(List<Movimentacao> linhas, Map<UUID, String> nomesFilamentos, boolean limitada) {
     }
 
@@ -88,6 +113,10 @@ public class MovimentacaoService {
     }
 
     public void registrar(String tipo, String descricao, BigDecimal quantidade, String medida, String origem, UUID referencia, UUID filamentoId, BigDecimal saldoApos) {
+        registrar(tipo, descricao, quantidade, medida, origem, referencia, filamentoId, saldoApos, null);
+    }
+
+    public void registrar(String tipo, String descricao, BigDecimal quantidade, String medida, String origem, UUID referencia, UUID filamentoId, BigDecimal saldoApos, UUID operacaoId) {
         if (quantidade == null || quantidade.signum() == 0) return;
         var m = new Movimentacao();
         m.setTipo(tipo);
@@ -96,6 +125,7 @@ public class MovimentacaoService {
         m.setMedida(medida);
         m.setOrigem(origem);
         m.setReferencia(referencia);
+        m.setOperacaoId(operacaoId);
         m.setData(LocalDateTime.now(clock));
         m.setUsuarioId(usuario.buscarIdUsuarioAtual());
         m.setFilamentoId(filamentoId);

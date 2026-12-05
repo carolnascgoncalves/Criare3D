@@ -120,12 +120,13 @@ public class OutrasVendasService {
                 v.setCustoEmbalagem(valorEmbalagem);
             }
         }
+        var operacaoId = UUID.randomUUID();
         if (tipoEmbalagem == VendaProdutoLoja.TipoEmbalagem.CADASTRADA)
-            embalagemEstoque.consumir(embalagemId, quantidadeEmbalagens, "VENDA_EMBALAGEM");
+            embalagemEstoque.consumir(embalagemId, quantidadeEmbalagens, "VENDA_EMBALAGEM", operacaoId);
         v.setDataVenda(data.atTime(LocalTime.now(clock)));
         vendas.save(v);
         if (movimentos != null)
-            movimentos.registrar("VENDA_PRODUTO", v.getNomeProduto(), BigDecimal.valueOf(quantidade).negate(), "un.", "produto", v.getId());
+            movimentos.registrar("VENDA_PRODUTO", v.getNomeProduto(), BigDecimal.valueOf(quantidade).negate(), "un.", "produto", v.getId(), null, null, operacaoId);
         atualizarDashboard();
         return v;
     }
@@ -134,15 +135,16 @@ public class OutrasVendasService {
         var v = vendas.bloquear(id).orElseThrow(() -> new IllegalArgumentException("Venda não encontrada."));
         if (quantidade < 1 || quantidade > v.getAtivas())
             throw new IllegalArgumentException("Informe uma quantidade entre 1 e as unidades ativas da venda.");
+        var operacaoId = UUID.randomUUID();
         if (movimentos != null)
-            movimentos.registrar("CANCELAR_VENDA_PRODUTO", v.getNomeProduto(), BigDecimal.valueOf(quantidade), "un.", "produto", id);
+            movimentos.registrar("CANCELAR_VENDA_PRODUTO", v.getNomeProduto(), BigDecimal.valueOf(quantidade), "un.", "produto", id, null, null, operacaoId);
         if (v.getTipoEmbalagem() == VendaProdutoLoja.TipoEmbalagem.CADASTRADA && v.getEmbalagemId() != null) {
             int totalEmbalagens = v.getEmbalagensUsadas();
             int antesCanceladas = v.getCanceladas();
             int depoisCanceladas = antesCanceladas + quantidade;
             int usadasAntes = totalEmbalagens - Math.round((float) totalEmbalagens * antesCanceladas / v.getQuantidade());
             int usadasDepois = totalEmbalagens - Math.round((float) totalEmbalagens * depoisCanceladas / v.getQuantidade());
-            embalagemEstoque.devolver(v.getEmbalagemId(), usadasAntes - usadasDepois, "ESTORNO_EMBALAGEM");
+            embalagemEstoque.devolver(v.getEmbalagemId(), usadasAntes - usadasDepois, "ESTORNO_EMBALAGEM", operacaoId);
         }
         v.setCanceladas(v.getCanceladas() + quantidade);
         v.setDataCancelamento(LocalDateTime.now(clock));

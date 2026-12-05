@@ -112,6 +112,47 @@ public class ApiExtratoController {
                 decimal(resultado.pecasVendidas()));
     }
 
+    public record ExtratoPorOperacao(PaginaResponse<List<MovimentacaoResponse>> movimentacoes,
+                                      List<Resumo> resumo, Abertura abertura, String pecasVendidas) {}
+
+    @GetMapping("/agrupado")
+    public ExtratoPorOperacao agrupado(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
+            @RequestParam(defaultValue = "") String categoria,
+            @RequestParam(defaultValue = "") String origemVenda,
+            @RequestParam(defaultValue = "") String statusVenda,
+            @RequestParam(defaultValue = "") String tipo,
+            @RequestParam(defaultValue = "") String direcao,
+            @RequestParam(defaultValue = "") String busca,
+            @RequestParam(required = false) UUID filamento,
+            @RequestParam(defaultValue = "false") boolean saldo,
+            @RequestParam(defaultValue = "false") boolean tudo,
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "20") int tamanho) {
+        if (!Set.of("", "vendas", "filamentos", "estoque").contains(categoria)
+                || !Set.of("", "3d", "produto").contains(origemVenda)
+                || !Set.of("", "registradas", "canceladas").contains(statusVenda)
+                || (!tipo.isEmpty() && !TipoMovimentacao.valido(tipo))
+                || !Set.of("", "entrada", "saida").contains(direcao) || busca.length() > 150)
+            throw new IllegalArgumentException("Filtro inválido.");
+        var hoje = LocalDate.now(clock);
+        var filtro = new FiltroMovimentacao(inicio == null ? hoje.minusDays(29) : inicio,
+                fim == null ? hoje : fim, tipo, direcao, busca, filamento, saldo, tudo);
+        var grupo = categoria.equals("vendas") ? "vendas:" + origemVenda + ":" + statusVenda : categoria;
+        var result = movimentos.agrupado(filtro, grupo,
+                PaginaResponse.pedido(pagina, tamanho, Sort.unsorted()));
+        var cores = movimentos.coresDosFilamentos(result.pagina().stream().flatMap(List::stream).toList());
+        var resumo = result.resumo().stream().map(r -> new Resumo(r.getMedida(), decimal(r.getEntrou()),
+                decimal(r.getSaiu()), decimal(java.util.Objects.requireNonNullElse(r.getEntrou(), BigDecimal.ZERO)
+                .add(java.util.Objects.requireNonNullElse(r.getSaiu(), BigDecimal.ZERO))), decimal(r.getPecasVendidas()))).toList();
+        var liquidas = result.resumo().stream().map(r -> r.getPecasVendidas()).filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        var abertura = result.abertura() == null ? null : new Abertura(result.abertura().getTotal(), decimal(result.abertura().getGramas()));
+        return new ExtratoPorOperacao(PaginaResponse.de(result.pagina().map(itens ->
+                itens.stream().map(m -> linha(m, cores)).toList())), resumo, abertura, decimal(liquidas));
+    }
+
     private MovimentacaoResponse linha(Movimentacao m, Map<UUID, String> cores) {
         var material = m.getFilamentoId() != null ? m.getFilamentoId() : "filamento".equals(m.getOrigem()) ? m.getReferencia() : null;
         return new MovimentacaoResponse(

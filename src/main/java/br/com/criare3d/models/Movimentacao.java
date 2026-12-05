@@ -32,6 +32,7 @@ public class Movimentacao {
     @Column(nullable = false, length = 8)
     private String medida;
     private UUID referencia;
+    private UUID operacaoId;
     @Column(nullable = false, length = 30)
     private String origem;
     @Column(nullable = false)
